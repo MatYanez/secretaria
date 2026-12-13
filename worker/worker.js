@@ -4,6 +4,7 @@
 //    y manda las notificaciones push al iPhone vía Firebase Cloud Messaging.
 //  - /plan  → "Armar mi día" con IA (opcional): Gemini (gratis) o Claude.
 //  - /chat  → el chat de la app: entiende lo que escribes y lo convierte en tareas y reuniones.
+//  - /summary → resumen semanal (para compartir + lectura personal).
 //  - /test  → manda un aviso de prueba (necesita ?key=TEST_KEY).
 //  - /run   → corre la revisión de avisos a mano (necesita ?key=TEST_KEY).
 //
@@ -42,14 +43,14 @@ export default {
         return json(r, 200, cors);
       }
 
-      if ((url.pathname === '/plan' || url.pathname === '/chat') && req.method === 'POST') {
+      if (['/plan', '/chat', '/summary'].includes(url.pathname) && req.method === 'POST') {
         const sa = JSON.parse(env.FIREBASE_SA);
         const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
         const user = await verifyIdToken(bearer, sa.project_id);
         if (env.ALLOWED_UID && user.sub !== env.ALLOWED_UID) return json({error: 'no autorizado'}, 403, cors);
         if (!env.GEMINI_API_KEY && !env.ANTHROPIC_API_KEY) return json({error: 'IA no configurada'}, 501, cors);
         const body = await req.json();
-        const out = url.pathname === '/plan' ? await aiPlan(env, body) : await aiChat(env, body);
+        const out = url.pathname === '/plan' ? await aiPlan(env, body) : url.pathname === '/summary' ? await aiSummary(env, body) : await aiChat(env, body);
         return json(out, 200, cors);
       }
 
@@ -333,6 +334,31 @@ async function aiChat(env, body) {
   const actions = toActions(out);
   console.log('chat', JSON.stringify({mensaje: body.mensaje, acciones: actions}).slice(0, 1500));
   return {reply: String(reply), actions};
+}
+
+const SUMMARY_SYSTEM = `Eres la secretaria personal de un profesional en Chile (encargado de operaciones digitales y técnicas de una distribuidora). Recibes el registro de su semana: lo que hizo cada día con minutos reales (y a veces los estimados), sus reuniones, los números de la semana y lo que quedó pendiente.
+Entrega:
+- resumen: un párrafo (3 a 5 frases) en tono profesional y claro, en tercera persona impersonal o primera persona plural neutra, apto para compartirlo con su jefe. Sin inventar nada que no esté en los datos.
+- logros: 3 a 6 puntos concretos de lo que se avanzó o terminó (frases cortas).
+- lectura: 2 a 5 observaciones honestas SOLO para él, en español chileno cercano: dónde se fue el tiempo, tareas que tomaron mucho más de lo estimado, cosas que lleva días postergando, días sobrecargados, si las reuniones se comieron la semana. Usa los números.
+- recomendaciones: 1 a 3 sugerencias prácticas para la próxima semana.
+Si hay pocos datos, dilo con naturalidad y no rellenes. Responde SOLO con JSON válido.`;
+
+const SUMMARY_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    resumen: {type: 'STRING'},
+    logros: {type: 'ARRAY', items: {type: 'STRING'}},
+    lectura: {type: 'ARRAY', items: {type: 'STRING'}},
+    recomendaciones: {type: 'ARRAY', items: {type: 'STRING'}},
+  },
+  required: ['resumen', 'logros', 'lectura', 'recomendaciones'],
+};
+
+async function aiSummary(env, body) {
+  const out = await askAI(env, SUMMARY_SYSTEM, body, SUMMARY_SCHEMA);
+  const arr = x => (Array.isArray(x) ? x.map(String).slice(0, 8) : []);
+  return {resumen: String(out.resumen || ''), logros: arr(out.logros), lectura: arr(out.lectura), recomendaciones: arr(out.recomendaciones)};
 }
 
 async function askGemini(env, body, system, schema) {
