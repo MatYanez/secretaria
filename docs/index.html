@@ -72,6 +72,7 @@ h1{font-size:44px;font-weight:800;letter-spacing:-.03em;margin:2px 0 22px}
 .btn.primary{flex:1;background:var(--c);color:#0b0b0d;box-shadow:0 8px 30px color-mix(in srgb,var(--c) 45%,transparent),inset 0 1px 0 rgba(255,255,255,.55)}
 .btn.glass{background:rgba(255,255,255,.1)}
 .btn:disabled{opacity:.6}
+.actions .btn{padding:0 16px;white-space:nowrap;font-size:17px}
 
 .next{border-radius:26px;padding:18px 20px;display:flex;align-items:center;gap:14px;cursor:pointer}
 .next .v{width:5px;align-self:stretch;border-radius:9px;background:var(--c);box-shadow:0 0 12px var(--c)}
@@ -854,7 +855,7 @@ function renderAhora() {
         left: over ? '+' + (-left) : left,
         leftLbl: over ? 'min pasado · ¿la terminaste?' : (left === 1 ? 'min restante' : 'min restantes'),
         over, pct: over ? 100 : Math.max(2, w / total * 100),
-        actions: `<button class="btn primary" onclick="listo()">✓ Listo</button><button class="btn glass" onclick="plus15()">+15 min</button>`});
+        actions: `<button class="btn primary" onclick="listo()">✓ Listo</button><button class="btn glass" onclick="plus15()">+15</button><button class="btn glass" onclick="posponer()">⤵ Después</button>`});
       nx = blocks.find(b => b.start >= N && !(b.kind === 'task' && b.task === cur));
     }
   } else {
@@ -1187,6 +1188,21 @@ function listo() {
   render();
   if (nx) setTimeout(() => toast(`↻ Vuelve ${fmtDay(nx.after)}`), 2700);
   toast(cur ? `✓ Listo · sigue: ${cur.title}` : '✓ ¡Terminaste todo!');
+}
+
+/* Manda la tarea actual al final de lo que queda hoy, guardando lo que ya avanzaste */
+function posponer() {
+  if (!cur) return;
+  const others = tasks.filter(t => !t.done && !isDeferred(t) && t !== cur);
+  if (!others.length) { toast('No hay otras tareas para hoy'); return; }
+  const t = cur;
+  pauseCur();
+  tasks.splice(tasks.indexOf(t), 1);
+  const lastIdx = Math.max(...others.map(o => tasks.indexOf(o)));
+  tasks.splice(lastIdx + 1, 0, t);
+  t.postponed = (t.postponed || 0) + 1;
+  anchor = now(); render();
+  toast(`⤵ ${t.title} quedó al final · sigue: ${cur.title}`);
 }
 
 function plus15() {
@@ -1839,7 +1855,7 @@ document.addEventListener('visibilitychange', async () => {
 setInterval(render, 15000);
 
 /* Funciones usadas desde el HTML */
-Object.assign(window, {openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
+Object.assign(window, {posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
 </script>
 </body>
 </html>
