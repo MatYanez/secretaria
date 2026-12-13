@@ -349,8 +349,22 @@ const colorOf = t => t.urgent ? 'var(--urg)' : PCOL[t.prio];
 const hexOf = t => t.urgent ? HEX.urg : [HEX.urg, HEX.alta, HEX.media, HEX.baja][t.prio];
 const fecha = d => d.toLocaleDateString('es-CL', {weekday: 'long', day: 'numeric', month: 'long'});
 const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-const validDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
-const validTime = s => typeof s === 'string' && /^\d{1,2}:\d{2}$/.test(s);
+/* La IA a veces escribe "2026-12-14T11:00:00", "11:00:00", "11 am" o "11 hrs": se normaliza todo */
+function normDay(s) { const m = typeof s === 'string' && s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/); return m ? `${m[1]}-${pad(+m[2])}-${pad(+m[3])}` : null; }
+function normTime(s) {
+  if (typeof s === 'number') s = String(s);
+  if (typeof s !== 'string') return null;
+  const iso = s.match(/T(\d{2}):(\d{2})/); if (iso) return `${iso[1]}:${iso[2]}`;
+  if (/^\d{4}-\d/.test(s.trim())) return null; // es una fecha sin hora
+  const m = s.trim().toLowerCase().match(/^(\d{1,2})(?:[:.h](\d{2}))?(?::\d{2})?\s*(a\.?\s?m\.?|p\.?\s?m\.?|hrs?|horas?)?/);
+  if (!m) return null;
+  let h = +m[1]; const mi = m[2] ? +m[2] : 0;
+  if (m[3] && m[3][0] === 'p' && h < 12) h += 12;
+  if (m[3] && m[3][0] === 'a' && h === 12) h = 0;
+  return h < 24 && mi < 60 ? `${pad(h)}:${pad(mi)}` : null;
+}
+const validDay = s => !!normDay(s);
+const validTime = s => !!normTime(s);
 function dateAt(day, hhmm) { const [y, mo, d] = day.split('-').map(Number); const [h, mi] = hhmm.split(':').map(Number); return new Date(y, mo - 1, d, h, mi, 0, 0); }
 const isDeferred = t => !!(t.after && t.after > isoDay(now()));
 const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -1073,7 +1087,7 @@ $('#urg').addEventListener('change', updEst);
 /* =================== chat =================== */
 const aiReady = () => !!(CFG.workerUrl && !CFG.workerUrl.includes('TU-SUBDOMINIO'));
 const CHAT_KEY = 'secretaria_chat_';
-const CHIPC = {task: 'var(--media)', urg: 'var(--urg)', meet: 'var(--meet)', done: 'var(--baja)', del: 'var(--urg)', edit: 'var(--alta)', plan: 'var(--lunch)'};
+const CHIPC = {warn: 'var(--alta)', task: 'var(--media)', urg: 'var(--urg)', meet: 'var(--meet)', done: 'var(--baja)', del: 'var(--urg)', edit: 'var(--alta)', plan: 'var(--lunch)'};
 let chatLog = [], chatBusy = false;
 
 function fmtDay(day) {
@@ -1133,7 +1147,8 @@ function applyActions(actions) {
         case 'add_task': {
           const title = String(a.title || '').trim().slice(0, 140); if (!title) break;
           const t = T(title, clampMin(a.minutes) || est(title), clampPrio(a.priority), !!a.urgent);
-          if (validDay(a.date) && a.date > today) t.after = a.date;
+          const td = normDay(a.date);
+          if (td && td > today) t.after = td;
           if (t.urgent && !t.after) { pauseCur(); tasks.unshift(t); anchor = now(); }
           else insertByPrio(t);
           schedule();
@@ -1142,11 +1157,13 @@ function applyActions(actions) {
         }
         case 'add_meeting': {
           const title = String(a.title || 'Reunión').trim().slice(0, 140);
-          const day = validDay(a.date) ? a.date : today;
-          if (!validTime(a.time)) break;
-          const st = dateAt(day, a.time);
+          const day = normDay(a.date) || today;
+          const time = normTime(a.time) || normTime(a.date);
+          if (!time) { chips.push(['warn', `⚠ No entendí la hora de "${title}"`]); break; }
+          const st = dateAt(day, time);
           const weekly = !!a.weekly;
-          if (weekly && meetings.some(m => m.weekly && m.title.toLowerCase() === title.toLowerCase())) break; // evita duplicados
+          const dup = meetings.find(m => m.title.toLowerCase() === title.toLowerCase() && (weekly ? m.weekly : (!m.weekly && m.start.getTime() === st.getTime())));
+          if (dup) { chips.push(['meet', `📅 Ya estaba: ${dup.title} · ${dup.weekly ? weeklyLabel(dup) : fmtDay(isoDay(dup.start))} ${fmt(dup.start)}`]); break; }
           meetings.push({id: seq++, title, start: st, min: clampMeet(a.minutes), done: false, weekly});
           chips.push(['meet', `📅 ${title} · ${weekly ? weeklyLabel({start: st}) : fmtDay(day)} ${fmt(st)}`]);
           break;
@@ -1161,8 +1178,9 @@ function applyActions(actions) {
             if (t.urgent && !was && t !== cur && !isDeferred(t)) { pauseCur(); tasks.splice(tasks.indexOf(t), 1); tasks.unshift(t); anchor = now(); }
           }
           if (a.date !== undefined) {
-            if (t === cur && validDay(a.date) && a.date > today) { pauseCur(); anchor = now(); }
-            t.after = validDay(a.date) && a.date > today ? a.date : null;
+            const td = normDay(a.date);
+            if (t === cur && td && td > today) { pauseCur(); anchor = now(); }
+            t.after = td && td > today ? td : null;
           }
           schedule();
           chips.push(['edit', '✎ ' + t.title + (t.after ? ' · ' + fmtDay(t.after) : '')]);
@@ -1186,8 +1204,8 @@ function applyActions(actions) {
         case 'update_meeting': {
           const m = findM(a.id); if (!m) break;
           if (a.title) m.title = String(a.title).trim().slice(0, 140);
-          const day = validDay(a.date) ? a.date : isoDay(m.start);
-          const time = validTime(a.time) ? a.time : fmt(m.start);
+          const day = normDay(a.date) || isoDay(m.start);
+          const time = normTime(a.time) || fmt(m.start);
           m.start = dateAt(day, time);
           if (a.minutes) m.min = clampMeet(a.minutes);
           if (a.weekly !== undefined && a.weekly !== null) m.weekly = !!a.weekly;
@@ -1228,8 +1246,10 @@ async function sendChat() {
     const raw = await r.text();
     let j; try { j = JSON.parse(raw); } catch (e) { throw new Error('el Worker no respondió como chat; revisa que tenga la última versión'); }
     if (!r.ok) throw new Error(j.error || ('error ' + r.status));
-    const res = applyActions((j.actions || []).slice(0, 40));
+    const acts = (j.actions || []).slice(0, 40);
+    const res = applyActions(acts);
     chips = res.chips;
+    if (!acts.length && /anot|agend|agreg|regist|listo|qued/i.test(j.reply || '')) chips.push(['warn', '⚠ La IA no mandó cambios, pídelo de nuevo']);
     render();
     if (res.replan) { const note = await armarCore(); chips.push(['plan', note ? '✦ ' + note : '✦ Día armado']); }
     reply = String(j.reply || '').trim() || (chips.length ? 'Listo ✦' : 'No te entendí bien, ¿me lo dices de otra forma?');
