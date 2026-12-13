@@ -232,6 +232,7 @@ Cómo llenar la respuesta:
 - add_tasks: cosas que tiene que hacer. title corto y claro. minutes = tu estimación (múltiplos de 5, de 10 a 180). priority: 1 alta, 2 media, 3 baja; si el usuario dice la prioridad, RESPÉTALA. urgent = true solo si dice urgente o para ya. date = YYYY-MM-DD solo si la tarea es para hacerla otro día ("mañana tengo que...", "el lunes reviso..."); si es un plazo ("para el viernes") deja date en null, sube la prioridad y deja el plazo en el título.
 - add_meetings: cosas con hora fija y otras personas (reunión, llamada agendada, visita). SIEMPRE con date (YYYY-MM-DD, usa la lista de próximos días) y time (HH:MM, 24 horas: "11 am" = "11:00", "3 pm" = "15:00"). minutes = duración ("de 11 a 13" = 120); si no la dice, 30. Si no dice el día: hoy si esa hora no ha pasado, si no mañana.
   Si se repite ("todos los lunes", "cada semana", "semanal") → UNA sola reunión con weekly = true y date = la próxima fecha en que ocurre. NUNCA crees una reunión por cada semana. Si ya existe en reuniones una con ese nombre, no la repitas.
+- Tarea que se repite ("cada semana reviso el log", "los jueves preparo el informe") → add_tasks con weekly = true. Si dice el día, date = la próxima fecha de ese día; si no, date = null. Una sola vez: la app la vuelve a crear sola cada semana al terminarla. Si ya existe una tarea semanal con ese nombre, no la repitas.
 - complete_tasks: ids de tareas que ya terminó ("ya terminé X", "listo lo de X").
 - update_tasks: cambios a tareas existentes, con id y solo los campos que cambian. "Pásalo para el lunes" → date. Para que vuelva a hoy: date null.
 - delete_tasks / delete_meetings: ids de lo que ya no va.
@@ -243,7 +244,7 @@ Cómo llenar la respuesta:
 - reply: confirma corto lo que hiciste. NUNCA vacío. No digas que agendaste algo si no lo pusiste en las listas.
 - Máximo 25 cambios por respuesta.
 Responde SOLO con JSON válido con esta forma (listas vacías si no hay nada):
-{"reply":"","add_tasks":[{"title":"","minutes":30,"priority":2,"urgent":false,"date":null}],"add_meetings":[{"title":"","date":"YYYY-MM-DD","time":"HH:MM","minutes":30,"weekly":false}],"update_tasks":[{"id":1,"priority":1}],"complete_tasks":[1],"delete_tasks":[],"update_meetings":[{"id":1,"time":"HH:MM"}],"delete_meetings":[],"plan_day":false}`;
+{"reply":"","add_tasks":[{"title":"","minutes":30,"priority":2,"urgent":false,"date":null,"weekly":false}],"add_meetings":[{"title":"","date":"YYYY-MM-DD","time":"HH:MM","minutes":30,"weekly":false}],"update_tasks":[{"id":1,"priority":1}],"complete_tasks":[1],"delete_tasks":[],"update_meetings":[{"id":1,"time":"HH:MM"}],"delete_meetings":[],"plan_day":false}`;
 
 async function askAI(env, system, body, schema) {
   const text = env.GEMINI_API_KEY ? await askGemini(env, body, system, schema) : await askClaude(env, body, system);
@@ -270,6 +271,7 @@ const CHAT_SCHEMA = {
       priority: S_INT('1 alta, 2 media, 3 baja'),
       urgent: {type: 'BOOLEAN'},
       date: {type: 'STRING', nullable: true, description: 'YYYY-MM-DD si es para otro día, si no null'},
+      weekly: {type: 'BOOLEAN', description: 'true si la tarea se repite cada semana'},
     }, required: ['title', 'minutes', 'priority', 'urgent']}},
     add_meetings: {type: 'ARRAY', items: {type: 'OBJECT', properties: {
       title: S_STR('Nombre de la reunión'),
@@ -280,7 +282,7 @@ const CHAT_SCHEMA = {
     }, required: ['title', 'date', 'time', 'minutes', 'weekly']}},
     update_tasks: {type: 'ARRAY', items: {type: 'OBJECT', properties: {
       id: {type: 'INTEGER'}, title: {type: 'STRING'}, minutes: {type: 'INTEGER'}, priority: {type: 'INTEGER'},
-      urgent: {type: 'BOOLEAN'}, date: {type: 'STRING', nullable: true},
+      urgent: {type: 'BOOLEAN'}, date: {type: 'STRING', nullable: true}, weekly: {type: 'BOOLEAN'},
     }, required: ['id']}},
     complete_tasks: {type: 'ARRAY', items: {type: 'INTEGER'}},
     delete_tasks: {type: 'ARRAY', items: {type: 'INTEGER'}},
