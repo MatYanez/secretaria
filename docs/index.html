@@ -112,6 +112,17 @@ h1{font-size:44px;font-weight:800;letter-spacing:-.03em;margin:2px 0 22px}
 .item.ghost{border-style:dashed;background:rgba(255,255,255,.03);cursor:default;box-shadow:none}
 .tag-now{margin-left:auto;font-size:11px;font-weight:800;letter-spacing:.06em;color:#0b0b0d;background:var(--c);padding:4px 9px;border-radius:99px;flex:none}
 
+/* Semana */
+.week{display:flex;gap:7px;margin:0 0 20px}
+.dchip{flex:1;border-radius:20px;padding:10px 0 9px;display:flex;flex-direction:column;align-items:center;gap:3px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#fff;font:inherit;cursor:pointer;transition:.2s}
+.dchip small{font-size:12px;font-weight:700;color:var(--mut);text-transform:capitalize}
+.dchip b{font-size:22px;font-weight:800;line-height:1.1}
+.dchip.today b{color:var(--media)}
+.dchip.on{background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.38);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 8px 24px rgba(0,0,0,.3)}
+.dots{display:flex;gap:3px;height:6px}
+.dots i{width:6px;height:6px;border-radius:50%;background:var(--c);box-shadow:0 0 6px var(--c)}
+.hint.link{color:var(--media);font-weight:700;cursor:pointer}
+
 /* Barra inferior */
 .tabbar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:6px;border-radius:999px;z-index:20}
 .tab{border:0;background:none;color:var(--mut);font:inherit;font-size:16px;font-weight:700;padding:0 24px;height:50px;border-radius:999px;cursor:pointer;transition:.2s}
@@ -358,7 +369,7 @@ function nextWorkday(N) {
 /* =================== estado =================== */
 const KEY = 'secretaria_v1_';
 let tasks = [], meetings = [], doneLog = [], anchor = now(), seq = 1, lunchAt = null, lunchCut = null;
-let blocks = [], tomorrow = [], cur = null, curPlannedEnd = null, curPlannedMin = 0, lastKey = '';
+let blocks = [], tomorrow = [], leftover = new Map(), selDay = null, cur = null, curPlannedEnd = null, curPlannedMin = 0, lastKey = '';
 let updatedAt = 0, lastSaved = '', saveTimer = null, lastQueue = '', ready = false;
 const T = (title, min, prio, urgent = false) => ({id: seq++, title, min, remaining: min, prio, urgent, done: false});
 
@@ -456,11 +467,11 @@ const fxLabel = m => m.type === 'lunch' ? 'Colación' : 'Reunión';
 /* =================== planificador =================== */
 function schedule() {
   const N = now(), hrs = workHours(N);
-  blocks = []; tomorrow = []; curPlannedEnd = null; curPlannedMin = 0;
+  blocks = []; tomorrow = []; leftover = new Map(); curPlannedEnd = null; curPlannedMin = 0;
   const fx = fixedToday();
   const queue = tasks.filter(t => !t.done && !isDeferred(t));
   cur = queue[0] || null;
-  if (!hrs) { tomorrow = queue; fx.forEach(m => blocks.push({kind: 'fx', m, start: m.start, end: mEnd(m)})); return; }
+  if (!hrs) { tomorrow = queue; queue.forEach(t => leftover.set(t, t.remaining)); fx.forEach(m => blocks.push({kind: 'fx', m, start: m.start, end: mEnd(m)})); return; }
   const ws = at(hrs[0]), weReal = at(hrs[1]);
   // Si aún no tomas colación, se reservan 40 min del día
   const we = !lunchToday() && N < weReal ? addMin(weReal, -LUNCH) : weReal;
@@ -469,7 +480,7 @@ function schedule() {
   queue.forEach((task, i) => {
     let rem = task.remaining, first = true;
     while (rem > 0.5) {
-      if (t >= we) { if (!tomorrow.includes(task)) tomorrow.push(task); return; }
+      if (t >= we) { if (!tomorrow.includes(task)) tomorrow.push(task); leftover.set(task, rem); return; }
       const tEnd = addMin(t, rem);
       const m = fx.find(m => m.start < tEnd && mEnd(m) > t);
       if (m) {
@@ -503,6 +514,65 @@ function schedule() {
   fx.forEach(m => blocks.push({kind: 'fx', m, start: m.start, end: mEnd(m)}));
   blocks.sort((a, b) => a.start - b.start);
 }
+
+/* =================== semana (proyección) =================== */
+function stripDays() {
+  const x = new Date(now()); x.setHours(12, 0, 0, 0);
+  const out = [];
+  while (out.length < 5) { if (workHours(x)) out.push(isoDay(x)); x.setDate(x.getDate() + 1); }
+  return out;
+}
+const dayDate = day => { const [y, mo, d] = day.split('-').map(Number); return new Date(y, mo - 1, d, 12); };
+
+function projectWeek() {
+  const days = stripDays(), today = isoDay(now()), byDay = {};
+  let carry = tasks.filter(t => leftover.has(t)).map(t => ({task: t, rem: leftover.get(t)}));
+  const added = new Set();
+  for (const day of days) {
+    if (day === today) continue;
+    // tareas programadas para este día (o antes) que recién se pueden hacer
+    tasks.filter(t => !t.done && t.after && t.after > today && t.after <= day && !added.has(t)).forEach(t => {
+      added.add(t);
+      const item = {task: t, rem: t.remaining};
+      const i = t.urgent ? 0 : carry.findIndex(c => !c.task.urgent && c.task.prio > t.prio);
+      if (i < 0) carry.push(item); else carry.splice(i, 0, item);
+    });
+    const hrs = workHours(dayDate(day));
+    const ws = dateAt(day, hrs[0]), we = addMin(dateAt(day, hrs[1]), -LUNCH);
+    const fx = meetings.map(m => meetingOn(m, day)).filter(m => m).sort((a, b) => a.start - b.start);
+    const bl = [], next = [];
+    let t = new Date(ws);
+    carry.forEach(c => {
+      let rem = c.rem, first = true;
+      while (rem > 0.5 && t < we) {
+        const tEnd = addMin(t, rem);
+        const m = fx.find(m => m.start < tEnd && mEnd(m) > t);
+        if (m) {
+          if (m.start <= t) { t = mEnd(m); continue; }
+          const chunk = (m.start - t) / 60000;
+          if (chunk >= 10) { bl.push({kind: 'task', task: c.task, start: t, end: new Date(m.start), cont: !first}); rem -= chunk; first = false; }
+          t = mEnd(m); continue;
+        }
+        if (tEnd > we) {
+          const chunk = (we - t) / 60000;
+          if (chunk >= 10) { bl.push({kind: 'task', task: c.task, start: t, end: new Date(we), cont: !first}); rem -= chunk; first = false; }
+          t = new Date(we); continue;
+        }
+        bl.push({kind: 'task', task: c.task, start: t, end: tEnd, cont: !first});
+        t = tEnd; rem = 0;
+      }
+      if (rem > 0.5) next.push({task: c.task, rem});
+    });
+    fx.forEach(m => bl.push({kind: 'fx', m, start: m.start, end: mEnd(m)}));
+    bl.sort((a, b) => a.start - b.start);
+    byDay[day] = bl; carry = next;
+  }
+  const lastDay = days[days.length - 1];
+  const later = tasks.filter(t => !t.done && t.after && t.after > lastDay);
+  return {days, byDay, rest: carry.map(c => c.task), later};
+}
+
+function pickDay(day) { selDay = day; renderDia(); window.scrollTo({top: 0, behavior: 'smooth'}); }
 
 function worked(task) {
   const N = now();
@@ -674,65 +744,87 @@ function renderAhora() {
 }
 
 /* =================== pantalla Día =================== */
+function blockRow(b, N, isToday) {
+  const isF = b.kind === 'fx';
+  const isNow = isToday && b.start <= N && N < b.end && (isF ? !b.m.done : !activeMeeting(N) && b.task === cur);
+  const past = isToday && b.end <= N && !isNow;
+  const c = isF ? fxColor(b.m) : colorOf(b.task);
+  const title = isF ? b.m.title : b.task.title + (b.cont ? ' (sigue)' : '');
+  const meta = `${dur(mins(b.end - b.start))} · ${isF ? fxLabel(b.m) + (b.m.weekly ? ' · ' + weeklyLabel(b.m) : '') : labelOf(b.task)}`;
+  const click = isF ? (b.m.type === 'lunch' ? '' : `editMeet(${b.m.id})`) : `editTask(${b.task.id})`;
+  return `<div class="row"><time>${fmt(b.start)}</time>
+    <div class="item glass ${isNow ? 'now' : ''} ${past ? 'past' : ''}" style="--c:${c}" onclick="${click}">
+      <span class="dot"></span><div><h4>${esc(title)}</h4><p>${meta}</p></div>
+      ${isNow ? '<span class="tag-now">AHORA</span>' : ''}</div></div>`;
+}
+
+function dayDots(bl) {
+  const dots = [];
+  if (bl.some(b => b.kind === 'fx' && b.m.type !== 'lunch')) dots.push('var(--meet)');
+  const ts = bl.filter(b => b.kind === 'task').map(b => b.task);
+  if (ts.some(t => t.urgent)) dots.push('var(--urg)');
+  else if (ts.some(t => t.prio === 1)) dots.push('var(--alta)');
+  else if (ts.length) dots.push('var(--media)');
+  return dots.map(c => `<i style="--c:${c}"></i>`).join('');
+}
+
 function renderDia() {
-  const N = now();
-  const pend = tasks.filter(t => !t.done).length;
-  const lastTask = [...blocks].reverse().find(b => b.kind === 'task');
-  const hrs = workHours(N), nw = nextWorkday(N);
-  let h = `<p class="date">${fecha(N)}</p>
-    <div class="head"><h1>Hoy</h1><button class="round" onclick="openCfg()" aria-label="Ajustes">⚙︎</button></div>
-    <p class="sub">${pend} ${pend === 1 ? 'tarea' : 'tareas'} · ${hrs ? `jornada ${hrs[0]}–${hrs[1]}` : 'fin de semana'}${lastTask ? ' · terminas ~' + fmt(lastTask.end) : ''}</p>
+  const N = now(), today = isoDay(N);
+  const proj = projectWeek();
+  const days = proj.days;
+  if (!selDay || !days.includes(selDay)) selDay = days[0];
+  const isToday = selDay === today;
+  const bl = isToday ? blocks : (proj.byDay[selDay] || []);
+  const hrs = workHours(dayDate(selDay));
+  const dd = dayDate(selDay);
+  const taskIds = new Set(bl.filter(b => b.kind === 'task').map(b => b.task.id));
+  const lastTask = [...bl].reverse().find(b => b.kind === 'task');
+
+  let h = `<p class="date">${dd.toLocaleDateString('es-CL', {day: 'numeric', month: 'long'})}</p>
+    <div class="head"><h1>${isToday ? 'Hoy' : DAYS[dd.getDay()][0].toUpperCase() + DAYS[dd.getDay()].slice(1)}</h1><button class="round" onclick="openCfg()" aria-label="Ajustes">⚙︎</button></div>
+    <div class="week">${days.map(day => {
+      const x = dayDate(day), list = day === today ? blocks : (proj.byDay[day] || []);
+      return `<button class="dchip ${day === selDay ? 'on' : ''} ${day === today ? 'today' : ''}" onclick="pickDay('${day}')"><small>${DAYS[x.getDay()].slice(0, 3)}</small><b>${x.getDate()}</b><span class="dots">${dayDots(list)}</span></button>`;
+    }).join('')}</div>
+    <p class="sub">${taskIds.size} ${taskIds.size === 1 ? 'tarea' : 'tareas'} · jornada ${hrs[0]}–${hrs[1]}${lastTask ? ' · terminas ~' + fmt(lastTask.end) : ''}</p>
     <button class="plan-btn" onclick="armar(this)">✦ Armar mi día</button>
     <p class="label">Plan</p>`;
 
-  blocks.forEach(b => {
-    const isF = b.kind === 'fx';
-    const isNow = b.start <= N && N < b.end && (isF ? !b.m.done : !activeMeeting(N) && b.task === cur);
-    const past = b.end <= N && !isNow;
-    const c = isF ? fxColor(b.m) : colorOf(b.task);
-    const title = isF ? b.m.title : b.task.title + (b.cont ? ' (sigue)' : '');
-    const meta = `${dur(mins(b.end - b.start))} · ${isF ? fxLabel(b.m) : labelOf(b.task)}`;
-    const click = isF ? (b.m.type === 'lunch' ? '' : `editMeet(${b.m.id})`) : `editTask(${b.task.id})`;
-    h += `<div class="row"><time>${fmt(b.start)}</time>
-      <div class="item glass ${isNow ? 'now' : ''} ${past ? 'past' : ''}" style="--c:${c}" onclick="${click}">
-        <span class="dot"></span><div><h4>${esc(title)}</h4><p>${meta}</p></div>
-        ${isNow ? '<span class="tag-now">AHORA</span>' : ''}</div></div>`;
-  });
-  if (!blocks.length && hrs) h += `<p class="hint">Aún no hay nada en el plan. Toca + para anotar.</p>`;
+  bl.forEach(b => { h += blockRow(b, N, isToday); });
+  if (!bl.length) h += `<p class="hint">${isToday ? 'Aún no hay nada en el plan. Toca + para anotar.' : 'Día libre por ahora.'}</p>`;
 
-  if (hrs && !lunchToday() && N < at(hrs[1])) {
+  const lunchPending = isToday ? (!lunchToday() && N < at(hrs[1])) : true;
+  if (lunchPending) {
     h += `<div class="row"><time>🍽</time><div class="item ghost" style="--c:var(--lunch)"><span class="dot"></span>
       <div><h4>Colación</h4><p>${LUNCH} min · desde las ${LUNCH_FROM}, cuando quieras</p></div></div></div>`;
   }
 
-  if (tomorrow.length) {
-    h += `<p class="label">Pasa a ${nw.label}</p>`;
-    tomorrow.forEach(t => {
+  // lo que sigue al día siguiente
+  const idx = days.indexOf(selDay);
+  if (idx >= 0 && idx < days.length - 1) {
+    const nextDay = days[idx + 1];
+    const carried = [...new Set((proj.byDay[nextDay] || []).filter(b => b.kind === 'task').map(b => b.task))].filter(t => taskIds.has(t.id) || (isToday && tomorrow.includes(t)));
+    const n = carried.length;
+    if (n) h += `<p class="hint link" onclick="pickDay('${nextDay}')">${n} ${n === 1 ? 'tarea sigue' : 'tareas siguen'} el ${DAYS[dayDate(nextDay).getDay()]} →</p>`;
+  }
+
+  if (selDay === days[days.length - 1] && proj.rest.length) {
+    h += `<p class="label">Sin espacio esta semana</p>`;
+    proj.rest.forEach(t => {
       h += `<div class="row"><time>—</time><div class="item glass" style="--c:${colorOf(t)}" onclick="editTask(${t.id})"><span class="dot"></span>
         <div><h4>${esc(t.title)}</h4><p>${dur(t.remaining)} · ${labelOf(t)}</p></div></div></div>`;
     });
   }
 
-  const later = tasks.filter(t => !t.done && isDeferred(t)).sort((a, b) => a.after < b.after ? -1 : 1);
-  if (later.length) {
+  if (selDay === days[days.length - 1] && proj.later.length) {
     h += `<p class="label">Más adelante</p>`;
-    later.forEach(t => {
+    proj.later.sort((a, b) => a.after < b.after ? -1 : 1).forEach(t => {
       h += `<div class="row"><time>${esc(fmtDay(t.after))}</time><div class="item glass" style="--c:${colorOf(t)}" onclick="editTask(${t.id})"><span class="dot"></span>
         <div><h4>${esc(t.title)}</h4><p>${dur(t.remaining)} · ${labelOf(t)}</p></div></div></div>`;
     });
   }
 
-  const today = isoDay(N);
-  const upcoming = meetings.map(m => nextOccurrence(m, today)).filter(m => m).sort((a, b) => a.start - b.start);
-  if (upcoming.length) {
-    h += `<p class="label">Próximas reuniones</p>`;
-    upcoming.forEach(m => {
-      h += `<div class="row"><time>${fmt(m.start)}</time><div class="item glass" style="--c:var(--meet)" onclick="editMeet(${m.id})"><span class="dot"></span>
-        <div><h4>${esc(m.title)}</h4><p>${esc(fmtDay(isoDay(m.start)))} · ${dur(Math.round(m.min))}${m.weekly ? ' · ' + weeklyLabel(m) : ''}</p></div></div></div>`;
-    });
-  }
-
-  if (doneLog.length) {
+  if (isToday && doneLog.length) {
     h += `<p class="label">Hecho</p>`;
     doneLog.slice().reverse().forEach(d => {
       h += `<div class="row"><time>${fmt(d.end)}</time><div class="item glass past done" style="--c:var(--baja)"><span class="dot"></span>
@@ -1256,7 +1348,7 @@ document.addEventListener('visibilitychange', async () => {
 setInterval(render, 15000);
 
 /* Funciones usadas desde el HTML */
-Object.assign(window, {toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
+Object.assign(window, {pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
 </script>
 </body>
 </html>
