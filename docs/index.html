@@ -34,7 +34,8 @@ body{min-height:100dvh;background:radial-gradient(900px 500px at 50% -10%,#1d1d2
   box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 1px rgba(255,255,255,.06),0 18px 50px rgba(0,0,0,.45);
 }
 
-.date{color:var(--mut);font-size:15px;font-weight:600;text-transform:capitalize}
+.date{color:var(--mut);font-size:15px;font-weight:600}
+.date::first-letter{text-transform:uppercase}
 .date.top{margin-bottom:18px}
 h1{font-size:44px;font-weight:800;letter-spacing:-.03em;margin:2px 0 22px}
 .head{display:flex;align-items:center;justify-content:space-between}
@@ -242,8 +243,8 @@ input[type=time],input[type=date]{color-scheme:dark;-webkit-appearance:none;appe
 .chat-empty{color:var(--mut);font-size:16px;line-height:1.5;padding:10px 4px}
 .chat-empty b{color:#fff}
 
-#toast{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translate(-50%,-160%);padding:14px 20px;border-radius:999px;font-size:16px;font-weight:700;z-index:70;transition:transform .45s cubic-bezier(.2,.9,.3,1);white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;background:rgba(40,40,46,.7)}
-#toast.on{transform:translate(-50%,0)}
+#toast{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translate(-50%,calc(-100% - env(safe-area-inset-top) - 40px));opacity:0;visibility:hidden;padding:14px 20px;border-radius:999px;font-size:16px;font-weight:700;z-index:70;transition:transform .45s cubic-bezier(.2,.9,.3,1);white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;background:rgba(40,40,46,.7)}
+#toast.on{transform:translate(-50%,0);opacity:1;visibility:visible}
 </style>
 </head>
 <body>
