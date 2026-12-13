@@ -5,18 +5,27 @@
 // =============================================================
 self.SECRETARIA_CONFIG = {
 
-  // 1) Pega aquí lo que te da Firebase en "Configuración del proyecto" → "Tus apps" → firebaseConfig
-  firebase: {
-    apiKey: "PEGAR_AQUI",
-    authDomain: "PEGAR_AQUI.firebaseapp.com",
-    projectId: "PEGAR_AQUI",
-    storageBucket: "PEGAR_AQUI.appspot.com",
-    messagingSenderId: "PEGAR_AQUI",
-    appId: "PEGAR_AQUI"
-  },
+// Import the functions you need from the SDKs you need
+import { initializeApp } from "firebase/app";
+// TODO: Add SDKs for Firebase products that you want to use
+// https://firebase.google.com/docs/web/setup#available-libraries
+
+// Your web app's Firebase configuration
+const firebaseConfig = {
+  apiKey: "AIzaSyAYgf4hp8xOHNnMeeGq283_pMuQjKj7cLk",
+  authDomain: "secretaria-45807.firebaseapp.com",
+  projectId: "secretaria-45807",
+  storageBucket: "secretaria-45807.firebasestorage.app",
+  messagingSenderId: "850864413686",
+  appId: "1:850864413686:web:f1acdb22dba829e88145d7"
+};
+
+// Initialize Firebase
+const app = initializeApp(firebaseConfig);
+
 
   // 2) Firebase → Configuración del proyecto → Cloud Messaging → Certificados web push → "Par de claves"
-  vapidKey: "PEGAR_CLAVE_WEB_PUSH",
+  vapidKey: "BDbzhFys6nM7esa-UnFBq0cuEHxraiu2kOXgXX9dR9utH0AWGYQY0lvzcTX4jddipQFoBxiPTAEW79cUJiZyUI0",
 
   // 3) URL de tu Worker de Cloudflare (Paso 4), sin barra al final
   workerUrl: "https://secretaria-avisos.TU-SUBDOMINIO.workers.dev"
