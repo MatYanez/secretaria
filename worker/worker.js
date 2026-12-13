@@ -11,7 +11,7 @@
 //    APP_URL            (Text)    URL de la app, ej: https://usuario.github.io/secretaria/
 //    TEST_KEY           (Secret)  una clave inventada para /test y /run
 //    GEMINI_API_KEY     (Secret)  opcional, IA gratis de Google (aistudio.google.com)
-//    GEMINI_MODEL       (Text)    opcional, por defecto gemini-2.5-flash
+//    GEMINI_MODEL       (Text)    opcional, por defecto gemini-3.5-flash-lite
 //    ANTHROPIC_API_KEY  (Secret)  opcional, IA de Claude (de pago). Si están las dos, se usa Gemini.
 //    AI_MODEL           (Text)    opcional, modelo de Claude, por defecto claude-haiku-5-5
 //    ALLOWED_UID        (Text)    opcional, tu UID de Firebase (solo tú puedes usar la IA)
@@ -232,7 +232,7 @@ async function aiPlan(env, body) {
 }
 
 async function askGemini(env, body) {
-  const model = (env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+  const model = (env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: {'x-goog-api-key': env.GEMINI_API_KEY, 'content-type': 'application/json'},
