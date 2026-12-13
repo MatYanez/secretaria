@@ -3,6 +3,7 @@
 //  - Cada minuto (Cron) revisa la cola de avisos en Firestore
 //    y manda las notificaciones push al iPhone vía Firebase Cloud Messaging.
 //  - /plan  → "Armar mi día" con IA (opcional): Gemini (gratis) o Claude.
+//  - /chat  → el chat de la app: entiende lo que escribes y lo convierte en tareas y reuniones.
 //  - /test  → manda un aviso de prueba (necesita ?key=TEST_KEY).
 //  - /run   → corre la revisión de avisos a mano (necesita ?key=TEST_KEY).
 //
@@ -41,14 +42,15 @@ export default {
         return json(r, 200, cors);
       }
 
-      if (url.pathname === '/plan' && req.method === 'POST') {
+      if ((url.pathname === '/plan' || url.pathname === '/chat') && req.method === 'POST') {
         const sa = JSON.parse(env.FIREBASE_SA);
         const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
         const user = await verifyIdToken(bearer, sa.project_id);
         if (env.ALLOWED_UID && user.sub !== env.ALLOWED_UID) return json({error: 'no autorizado'}, 403, cors);
         if (!env.GEMINI_API_KEY && !env.ANTHROPIC_API_KEY) return json({error: 'IA no configurada'}, 501, cors);
-        const plan = await aiPlan(env, await req.json());
-        return json(plan, 200, cors);
+        const body = await req.json();
+        const out = url.pathname === '/plan' ? await aiPlan(env, body) : await aiChat(env, body);
+        return json(out, 200, cors);
       }
 
       return new Response('Secretaria · avisos funcionando ✓', {headers: {...cors, 'content-type': 'text/plain; charset=utf-8'}});
@@ -222,22 +224,57 @@ No inventes tareas ni cambies ids.
 Responde SOLO con JSON válido, sin texto extra, con esta forma:
 {"order":[{"id":1,"minutes":30,"priority":1}],"note":"frase muy corta en español chileno explicando el criterio"}`;
 
-async function aiPlan(env, body) {
-  const text = env.GEMINI_API_KEY ? await askGemini(env, body) : await askClaude(env, body);
+const CHAT_SYSTEM = `Eres "Secretaria", la asistente personal de trabajo del usuario, en Chile. Hablas en español chileno, cercano y breve (1 o 2 frases).
+Recibes: su mensaje, el historial reciente, la fecha y hora actual, los próximos días con su nombre, su horario, sus tareas pendientes (con id) y sus reuniones próximas (con id).
+Tu trabajo es entender lo que dice y convertirlo en acciones sobre su agenda. Un mismo mensaje puede traer varias cosas.
+Reglas:
+- Algo que tiene que hacer → add_task. Título corto y claro. Estima minutes (múltiplos de 5, de 10 a 180) y priority (1 alta, 2 media, 3 baja). urgent:true solo si dice que es urgente o que es para ya.
+- Si la tarea es para hacerla otro día ("mañana tengo que...", "el lunes reviso...") pon date con ese día (YYYY-MM-DD). Si es un plazo ("para el viernes"), NO pongas date: súbele la prioridad y deja el plazo en el título.
+- Algo con hora fija y con otras personas (reunión, llamada agendada, visita) → add_meeting con date (YYYY-MM-DD) y time (HH:MM, 24 h). Si no dice duración, 30 minutos. Si no dice el día: hoy si esa hora no ha pasado, si no mañana.
+- "ya terminé X", "listo lo de X" → complete_task con el id de la tarea que corresponda.
+- Cambios → update_task o update_meeting con el id y solo los campos que cambian. "Pásalo para el lunes" → update_task con date. Para que vuelva a hoy: date null.
+- "bórralo", "ya no va" → delete_task o delete_meeting.
+- "arma mi día", "ordéname el día", "qué hago primero" → plan_day.
+- Preguntas ("¿qué me queda hoy?", "¿a qué hora es la reunión?") → responde con los datos que tienes, sin acciones.
+- Usa solo ids que existan. Si no está claro a qué se refiere, pregúntalo en reply y no hagas esa acción.
+- En reply confirma corto lo que hiciste, sin repetir todo el detalle.
+Responde SOLO con JSON válido con esta forma:
+{"reply":"texto corto","actions":[]}
+Acciones posibles:
+{"type":"add_task","title":"...","minutes":30,"priority":2,"urgent":false,"date":"YYYY-MM-DD (opcional)"}
+{"type":"add_meeting","title":"...","date":"YYYY-MM-DD","time":"HH:MM","minutes":30}
+{"type":"update_task","id":1,"title":"...","minutes":30,"priority":1,"urgent":false,"date":"YYYY-MM-DD o null"}
+{"type":"complete_task","id":1}
+{"type":"delete_task","id":1}
+{"type":"update_meeting","id":1,"title":"...","date":"YYYY-MM-DD","time":"HH:MM","minutes":30}
+{"type":"delete_meeting","id":1}
+{"type":"plan_day"}`;
+
+async function askAI(env, system, body) {
+  const text = env.GEMINI_API_KEY ? await askGemini(env, body, system) : await askClaude(env, body, system);
   const m = text.match(/\{[\s\S]*\}/);
   if (!m) throw new Error('IA respondió sin JSON');
-  const plan = JSON.parse(m[0]);
+  return JSON.parse(m[0]);
+}
+
+async function aiPlan(env, body) {
+  const plan = await askAI(env, SYSTEM, body);
   if (!Array.isArray(plan.order)) throw new Error('IA respondió en otro formato');
   return plan;
 }
 
-async function askGemini(env, body) {
+async function aiChat(env, body) {
+  const out = await askAI(env, CHAT_SYSTEM, body);
+  return {reply: String(out.reply || ''), actions: Array.isArray(out.actions) ? out.actions : []};
+}
+
+async function askGemini(env, body, system) {
   const model = (env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
     headers: {'x-goog-api-key': env.GEMINI_API_KEY, 'content-type': 'application/json'},
     body: JSON.stringify({
-      systemInstruction: {parts: [{text: SYSTEM}]},
+      systemInstruction: {parts: [{text: system || SYSTEM}]},
       contents: [{role: 'user', parts: [{text: JSON.stringify(body)}]}],
       generationConfig: {responseMimeType: 'application/json', temperature: 0.3},
     }),
@@ -248,14 +285,14 @@ async function askGemini(env, body) {
   return parts.map(p => p.text || '').join('');
 }
 
-async function askClaude(env, body) {
+async function askClaude(env, body, system) {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
     body: JSON.stringify({
       model: env.AI_MODEL || 'claude-haiku-5-5',
       max_tokens: 1500,
-      system: SYSTEM,
+      system: system || SYSTEM,
       messages: [{role: 'user', content: JSON.stringify(body)}],
     }),
   });
@@ -294,4 +331,3 @@ function pemToBytes(pem) {
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
-
