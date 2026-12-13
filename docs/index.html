@@ -112,6 +112,30 @@ h1{font-size:44px;font-weight:800;letter-spacing:-.03em;margin:2px 0 22px}
 .item.ghost{border-style:dashed;background:rgba(255,255,255,.03);cursor:default;box-shadow:none}
 .tag-now{margin-left:auto;font-size:11px;font-weight:800;letter-spacing:.06em;color:#0b0b0d;background:var(--c);padding:4px 9px;border-radius:99px;flex:none}
 
+/* Bodega de semanas */
+.head-btns{display:flex;gap:8px}
+.sheet.tall{height:92dvh;max-height:92dvh}
+.wk{border-radius:22px;padding:16px 18px;margin-bottom:10px;cursor:pointer}
+.wk h4{font-size:19px;font-weight:800}
+.wk p{font-size:14px;color:var(--mut);font-weight:600;margin-top:3px}
+.wk .tag{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.05em;padding:3px 8px;border-radius:99px;margin-top:8px;background:rgba(50,215,75,.18);color:var(--baja)}
+.wk .tag.no{background:rgba(255,255,255,.1);color:var(--mut)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+.stat{border-radius:18px;padding:12px 14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}
+.stat b{display:block;font-size:26px;font-weight:800;letter-spacing:-.02em}
+.stat span{font-size:13px;color:var(--mut);font-weight:700}
+.para{font-size:17px;line-height:1.5;margin:6px 2px}
+.blist{margin:6px 0 0 20px;font-size:16px;line-height:1.45}
+.blist li{margin:5px 0}
+.insight{border-radius:20px;padding:14px 16px;margin-top:8px;background:linear-gradient(145deg,rgba(255,159,10,.14),rgba(255,159,10,.04));border:1px solid rgba(255,159,10,.35)}
+.insight small{display:block;font-size:12px;font-weight:800;letter-spacing:.06em;color:var(--alta);margin-bottom:4px}
+.dayblk{margin-top:10px;border-radius:18px;padding:12px 14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
+.dayblk h5{font-size:15px;font-weight:800;text-transform:capitalize;margin-bottom:6px}
+.dayblk div{display:flex;justify-content:space-between;gap:10px;font-size:15px;padding:4px 0;border-top:1px solid rgba(255,255,255,.06)}
+.dayblk div span{color:var(--mut);white-space:nowrap}
+.btnrow{display:flex;gap:8px;margin-top:16px}
+.btnrow .wide{margin-top:0}
+
 /* Días de rutina */
 .dayseg{display:flex;gap:6px}
 .dayseg button{flex:1;height:48px;border-radius:16px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);color:var(--mut);font:inherit;font-size:16px;font-weight:800;cursor:pointer;transition:.2s}
@@ -318,6 +342,21 @@ input[type=time],input[type=date]{color-scheme:dark;-webkit-appearance:none;appe
   </div>
 </div>
 
+<!-- Hoja: bodega de semanas -->
+<div id="weeks" class="sheet glass tall">
+  <div class="grab"></div>
+  <div class="sheet-head"><h3>Semanas</h3></div>
+  <button class="plan-btn" id="genWeekBtn">✦ Resumen de esta semana</button>
+  <div id="wkList" style="margin-top:16px"></div>
+</div>
+
+<!-- Hoja: detalle de una semana -->
+<div id="wkDetail" class="sheet glass tall">
+  <div class="grab"></div>
+  <div class="sheet-head"><h3 id="wdTitle">Semana</h3><button class="linkbtn" onclick="openWeeks()">‹ Semanas</button></div>
+  <div id="wdBody"></div>
+</div>
+
 <!-- Hoja: ajustes -->
 <div id="cfg" class="sheet glass">
   <div class="grab"></div>
@@ -342,7 +381,7 @@ input[type=time],input[type=date]{color-scheme:dark;-webkit-appearance:none;appe
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc, arrayUnion } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, doc, getDoc, setDoc, arrayUnion, collection, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { getMessaging, getToken, onMessage, isSupported } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js';
 
 /* =================== Firebase =================== */
@@ -411,7 +450,7 @@ const KEY = 'secretaria_v1_';
 let routines = [], tasks = [], meetings = [], doneLog = [], anchor = now(), seq = 1, lunchAt = null, lunchCut = null;
 let blocks = [], tomorrow = [], leftover = new Map(), selDay = null, cur = null, curPlannedEnd = null, curPlannedMin = 0, lastKey = '';
 let updatedAt = 0, lastSaved = '', saveTimer = null, lastQueue = '', ready = false;
-const T = (title, min, prio, urgent = false) => ({id: seq++, title, min, remaining: min, prio, urgent, done: false});
+const T = (title, min, prio, urgent = false) => ({id: seq++, title, min, remaining: min, prio, urgent, done: false, created: isoDay(now())});
 
 function serialize() {
   return {day0: startOfDay(now()), tasks, meetings, routines, doneLog, anchor, seq, lunchAt, lunchCut};
@@ -427,8 +466,10 @@ function applyState(d) {
   if ((d.day0 || 0) < startOfDay(now())) {
     // Día nuevo: lo pendiente sube de prioridad y se limpia lo hecho
     const N = now();
+    // reuniones de días anteriores que no alcanzaron a quedar en el registro
+    meetings.filter(m => !m.weekly && !m.logged && mEnd(m) <= N).forEach(m => logEvent({t: 'meet', title: m.title, day: isoDay(m.start), min: Math.round(m.min)}, m));
     // las rutinas de días anteriores no se acumulan: cada día trae la suya
-    tasks = tasks.filter(t => !t.done && !t.routine).map(t => t.urgent ? t : {...t, prio: Math.max(1, t.prio - 1)});
+    tasks = tasks.filter(t => !t.done && !t.routine).map(t => ({...(t.urgent ? t : {...t, prio: Math.max(1, t.prio - 1)}), carried: isDeferred(t) ? (t.carried || 0) : (t.carried || 0) + 1}));
     doneLog = []; lunchAt = null; lunchCut = null; anchor = N;
     meetings = meetings.filter(m => m.weekly || mEnd(m) > N);
   }
@@ -675,6 +716,8 @@ function buildQueue() {
   if (hrs && !lunchToday()) add(`l-${dayKey(now())}`, at(LUNCH_FROM).getTime(), 'Hora de colación', `Cuando quieras, toma tus ${LUNCH} min desde la app.`);
   const lo = lunchObj();
   if (lo && !lo.done) { const e = mEnd(lo).getTime(); add(`le-${e}`, e, 'Se acabó la colación', cur ? `Volvemos con: ${cur.title}.` : 'Hora de volver.'); }
+  const fri = (() => { const x = new Date(now()); x.setHours(12, 0, 0, 0); while (x.getDay() !== 5) x.setDate(x.getDate() + 1); return isoDay(x); })();
+  add(`wk-${fri}`, dateAt(fri, '16:10').getTime(), 'Cierre de semana ✦', 'Tu resumen semanal está listo. Ábrelo en Día → 🗂.');
   const mb = morningBrief();
   if (mb && mb.at > N - 60000) items.push(mb);
   return JSON.stringify(items.sort((a, b) => a.at - b.at));
@@ -877,7 +920,7 @@ function renderDia() {
   const lastTask = [...bl].reverse().find(b => b.kind === 'task');
 
   let h = `<p class="date">${dd.toLocaleDateString('es-CL', {day: 'numeric', month: 'long'})}</p>
-    <div class="head"><h1>${isToday ? 'Hoy' : DAYS[dd.getDay()][0].toUpperCase() + DAYS[dd.getDay()].slice(1)}</h1><button class="round" onclick="openCfg()" aria-label="Ajustes">⚙︎</button></div>
+    <div class="head"><h1>${isToday ? 'Hoy' : DAYS[dd.getDay()][0].toUpperCase() + DAYS[dd.getDay()].slice(1)}</h1><div class="head-btns"><button class="round" onclick="openWeeks()" aria-label="Semanas">🗂</button><button class="round" onclick="openCfg()" aria-label="Ajustes">⚙︎</button></div></div>
     <div class="week">${days.map(day => {
       const x = dayDate(day), list = day === today ? blocks : (proj.byDay[day] || []);
       return `<button class="dchip ${day === selDay ? 'on' : ''} ${day === today ? 'today' : ''}" onclick="pickDay('${day}')"><small>${DAYS[x.getDay()].slice(0, 3)}</small><b>${x.getDate()}</b><span class="dots">${dayDots(list)}</span></button>`;
@@ -932,7 +975,183 @@ function renderDia() {
 
 function render() {
   if (!UID) return;
-  schedule(); renderAhora(); renderDia(); save(); syncQueue(); syncLive();
+  schedule(); logEndedMeetings(); renderAhora(); renderDia(); save(); syncQueue(); syncLive();
+}
+
+/* =================== registro semanal =================== */
+// Cada semana se guarda en Firestore: users/{uid}/semanas/{lunes}
+function weekId(day) { const d = dayDate(day); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDay(d); }
+function weekDays(wid) { const out = []; const d = dayDate(wid); for (let i = 0; i < 5; i++) { out.push(isoDay(d)); d.setDate(d.getDate() + 1); } return out; }
+function weekLabel(wid) {
+  const a = dayDate(wid), b = dayDate(wid); b.setDate(b.getDate() + 4);
+  const mon = x => x.toLocaleDateString('es-CL', {month: 'short'}).replace('.', '');
+  return a.getMonth() === b.getMonth() ? `${a.getDate()}–${b.getDate()} ${mon(b)}` : `${a.getDate()} ${mon(a)} – ${b.getDate()} ${mon(b)}`;
+}
+const weekRef = wid => doc(db, 'users', UID, 'semanas', wid);
+
+function logEvent(ev, src) {
+  if (!UID) return;
+  ev.at = Date.now(); ev.day = ev.day || isoDay(now());
+  if (src) src.logged = true;
+  setDoc(weekRef(weekId(ev.day)), {events: arrayUnion(JSON.stringify(ev)), updatedAt: Date.now()}, {merge: true}).catch(e => console.warn('registro', e));
+}
+function logTask(t, min) {
+  logEvent({t: t.routine ? 'routine' : 'task', title: t.title, min: Math.max(1, min || 0), est: t.min, prio: t.urgent ? 0 : t.prio,
+    weekly: t.repeat === 'weekly', carried: t.carried || 0, created: t.created || null});
+}
+// reuniones de hoy que ya terminaron quedan registradas una vez
+let meetLogged = new Set();
+function logEndedMeetings() {
+  if (!ready) return;
+  const N = now(), today = isoDay(N);
+  fixedToday().filter(m => m.type !== 'lunch' && mEnd(m) <= N).forEach(m => {
+    const key = `${m.id}-${today}`;
+    const src = meetings.find(x => x.id === m.id);
+    if (meetLogged.has(key) || (src && !src.weekly && src.logged) || (src && src.weekly && (src.loggedDays || []).includes(today))) return;
+    meetLogged.add(key);
+    if (src && src.weekly) src.loggedDays = [...(src.loggedDays || []).slice(-10), today];
+    logEvent({t: 'meet', title: m.title, day: today, min: Math.round(m.min)}, src && !src.weekly ? src : null);
+  });
+}
+
+async function loadWeek(wid) {
+  try { const s = await getDoc(weekRef(wid)); return s.exists() ? s.data() : {}; } catch (e) { return {}; }
+}
+
+function weekStats(events) {
+  const tk = events.filter(e => e.t === 'task'), rt = events.filter(e => e.t === 'routine'), mt = events.filter(e => e.t === 'meet');
+  const h = a => Math.round(a.reduce((s, e) => s + (e.min || 0), 0) / 6) / 10;
+  return {tareas: tk.length, horasTareas: h(tk), reuniones: mt.length, horasReuniones: h(mt), horasRutinas: h(rt), horasTotal: h([...tk, ...rt, ...mt])};
+}
+
+async function buildWeek(wid) {
+  const data = await loadWeek(wid);
+  const seen = new Set();
+  let events = (data.events || []).map(x => { try { return JSON.parse(x); } catch (e) { return null; } }).filter(Boolean)
+    .filter(e => { if (e.t !== 'meet') return true; const k = `${e.title}|${e.day}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  // reuniones semanales de días en que no se abrió la app
+  const today = isoDay(now());
+  weekDays(wid).filter(d => d < today || (d === today && now().getHours() >= 19)).forEach(d => meetings.filter(m => m.weekly).forEach(m => {
+    const o = meetingOn(m, d);
+    if (o && !events.some(e => e.t === 'meet' && e.day === d && e.title === m.title)) events.push({t: 'meet', title: m.title, day: d, min: Math.round(o.min), inferred: true});
+  }));
+  events.sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : (a.at || 0) - (b.at || 0));
+  return {data, events, stats: weekStats(events)};
+}
+
+async function generateWeek(wid, silent) {
+  const {events, stats} = await buildWeek(wid);
+  if (!events.length) { if (!silent) toast('Aún no hay nada registrado esta semana'); return null; }
+  const isCurrent = wid === weekId(isoDay(now()));
+  const pend = tasks.filter(t => !t.done && !t.routine).map(t => ({titulo: t.title, prioridad: t.urgent ? 'urgente' : PRIO[t.prio].toLowerCase(), diasPostergada: t.carried || 0, creada: t.created || null}));
+  const body = {
+    semana: weekLabel(wid), horario: 'lunes a jueves 09:00-18:30, viernes 09:00-16:20',
+    dias: weekDays(wid).map(d => ({fecha: d, dia: DAYS[dayDate(d).getDay()], hecho: events.filter(e => e.day === d).map(e => ({tipo: e.t === 'meet' ? 'reunión' : e.t === 'routine' ? 'rutina' : 'tarea', titulo: e.title, minutosReales: e.min, minutosEstimados: e.est || undefined, diasPostergada: e.carried || undefined}))})),
+    numeros: stats, pendientes: isCurrent ? pend : []
+  };
+  let summary = null;
+  if (aiReady()) {
+    try {
+      const tok = await auth.currentUser.getIdToken();
+      const r = await fetch(CFG.workerUrl + '/summary', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + tok}, body: JSON.stringify(body)});
+      if (r.ok) summary = await r.json(); else console.warn('resumen', await r.text());
+    } catch (e) { console.warn('resumen', e); }
+  }
+  const out = {summaryJson: JSON.stringify(summary || {}), statsJson: JSON.stringify(stats), pendingJson: JSON.stringify(body.pendientes), generatedAt: Date.now()};
+  try { await setDoc(weekRef(wid), out, {merge: true}); } catch (e) { console.warn(e); }
+  if (!summary && !silent) toast('Registro guardado (sin IA: revisa el Worker)');
+  return out;
+}
+
+/* ---- pantallas ---- */
+async function openWeeks() {
+  showSheet('#weeks');
+  $('#wkList').innerHTML = '<p class="hint">Cargando…</p>';
+  let list = [];
+  try { const snap = await getDocs(collection(db, 'users', UID, 'semanas')); snap.forEach(d => list.push({id: d.id, ...d.data()})); } catch (e) { console.warn(e); }
+  const cur = weekId(isoDay(now()));
+  if (!list.some(w => w.id === cur)) list.push({id: cur});
+  list.sort((a, b) => a.id < b.id ? 1 : -1);
+  $('#wkList').innerHTML = list.map(w => {
+    const st = w.statsJson ? JSON.parse(w.statsJson) : weekStats((w.events || []).map(x => { try { return JSON.parse(x); } catch (e) { return {}; } }));
+    const done = !!w.generatedAt;
+    return `<div class="wk glass" onclick="openWeek('${w.id}')"><h4>${weekLabel(w.id)}${w.id === cur ? ' · esta semana' : ''}</h4>
+      <p>${st.tareas || 0} ${st.tareas === 1 ? 'tarea' : 'tareas'} · ${String(st.horasTotal || 0).replace('.', ',')} h · ${st.reuniones || 0} ${st.reuniones === 1 ? 'reunión' : 'reuniones'}</p>
+      <span class="tag ${done ? '' : 'no'}">${done ? 'RESUMEN LISTO' : 'SIN RESUMEN'}</span></div>`;
+  }).join('');
+}
+
+function shareText(wid, sum, stats, events, pend) {
+  const L = [];
+  L.push(`Resumen semanal · ${weekLabel(wid)}`, '');
+  if (sum.resumen) L.push(sum.resumen, '');
+  const hh = x => String(x).replace('.', ',');
+  L.push(`Tareas terminadas: ${stats.tareas} (${hh(stats.horasTareas)} h) · Reuniones: ${stats.reuniones} (${hh(stats.horasReuniones)} h) · Rutinas: ${hh(stats.horasRutinas)} h`, '');
+  if (sum.logros && sum.logros.length) { L.push('Logros:'); sum.logros.forEach(x => L.push('• ' + x)); L.push(''); }
+  L.push('Detalle:');
+  weekDays(wid).forEach(d => {
+    const ev = events.filter(e => e.day === d); if (!ev.length) return;
+    L.push(`${DAYS[dayDate(d).getDay()][0].toUpperCase() + DAYS[dayDate(d).getDay()].slice(1)} ${dayDate(d).getDate()}:`);
+    ev.forEach(e => L.push(`  - ${e.title}${e.t === 'meet' ? ' (reunión)' : ''} · ${dur(Math.max(1, e.min || 0))}`));
+  });
+  if (pend && pend.length) { L.push('', 'Pendiente para la próxima semana:'); pend.slice(0, 15).forEach(p => L.push('• ' + p.titulo)); }
+  return L.join('\n');
+}
+
+let lastShare = '';
+async function openWeek(wid, regenerate) {
+  showSheet('#wkDetail');
+  $('#wdTitle').textContent = weekLabel(wid);
+  $('#wdBody').innerHTML = '<p class="hint">' + (regenerate ? '✦ Armando tu resumen…' : 'Cargando…') + '</p>';
+  if (regenerate) await generateWeek(wid);
+  const {data, events, stats} = await buildWeek(wid);
+  const sum = data.summaryJson ? JSON.parse(data.summaryJson) : {};
+  const pend = data.pendingJson ? JSON.parse(data.pendingJson) : [];
+  lastShare = shareText(wid, sum, stats, events, pend);
+  let h = '';
+  if (sum.resumen) h += `<p class="para">${esc(sum.resumen)}</p>`;
+  else h += `<p class="hint">${data.generatedAt ? 'Se guardó sin texto de la IA.' : 'Aún no hay resumen de esta semana.'} Toca "Generar" para crearlo.</p>`;
+  const hh = x => String(x).replace('.', ',');
+  h += `<div class="stats">
+    <div class="stat"><b>${stats.tareas}</b><span>${stats.tareas === 1 ? 'tarea terminada' : 'tareas terminadas'}</span></div>
+    <div class="stat"><b>${hh(stats.horasTotal)} h</b><span>registradas</span></div>
+    <div class="stat"><b>${stats.reuniones}</b><span>${stats.reuniones === 1 ? 'reunión' : 'reuniones'} · ${hh(stats.horasReuniones)} h</span></div>
+    <div class="stat"><b>${hh(stats.horasRutinas)} h</b><span>en rutinas</span></div></div>`;
+  if (sum.logros && sum.logros.length) h += `<p class="label">Logros</p><ul class="blist">${sum.logros.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  if ((sum.lectura && sum.lectura.length) || (sum.recomendaciones && sum.recomendaciones.length)) {
+    h += `<p class="label">Lectura de tu semana</p><div class="insight"><small>SOLO PARA TI · NO SE COMPARTE</small><ul class="blist">${[...(sum.lectura || []), ...(sum.recomendaciones || []).map(x => '→ ' + x)].map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
+  }
+  h += `<p class="label">Detalle por día</p>`;
+  weekDays(wid).forEach(d => {
+    const ev = events.filter(e => e.day === d);
+    h += `<div class="dayblk"><h5>${DAYS[dayDate(d).getDay()]} ${dayDate(d).getDate()}</h5>${ev.length ? ev.map(e => `<div><b style="font-weight:600">${e.t === 'meet' ? '📅 ' : e.t === 'routine' ? '↻ ' : '✓ '}${esc(e.title)}</b><span>${dur(Math.max(1, e.min || 0))}${e.est && Math.abs((e.min || 0) - e.est) >= 15 ? ` / est. ${dur(e.est)}` : ''}</span></div>`).join('') : '<p class="hint" style="margin:0">Sin registros</p>'}</div>`;
+  });
+  if (pend.length) h += `<p class="label">Pendiente</p><ul class="blist">${pend.slice(0, 20).map(p => `<li>${esc(p.titulo)}${p.diasPostergada >= 3 ? ` <span style="color:var(--alta)">· ${p.diasPostergada} días postergada</span>` : ''}</li>`).join('')}</ul>`;
+  h += `<div class="btnrow"><button class="wide cyan" onclick="shareWeek()">↗ Compartir</button><button class="wide" onclick="copyWeek()">Copiar</button></div>
+    <button class="wide" onclick="openWeek('${wid}', true)">✦ ${data.generatedAt ? 'Regenerar' : 'Generar'} resumen</button>`;
+  $('#wdBody').innerHTML = h;
+}
+
+async function copyWeek() {
+  try { await navigator.clipboard.writeText(lastShare); toast('Resumen copiado ✓'); }
+  catch (e) { toast('No se pudo copiar'); }
+}
+async function shareWeek() {
+  if (navigator.share) { try { await navigator.share({title: 'Resumen semanal', text: lastShare}); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  copyWeek();
+}
+
+// Viernes desde las 16:00 o fin de semana: se arma solo el resumen de la semana; el lunes, el de la anterior si faltó
+async function autoWeekly() {
+  const N = now(), wd = N.getDay(), today = isoDay(N);
+  let wid = null;
+  if ((wd === 5 && N.getHours() >= 16) || wd === 6 || wd === 0) wid = weekId(today);
+  else if (wd === 1) { const d = dayDate(today); d.setDate(d.getDate() - 7); wid = weekId(isoDay(d)); }
+  if (!wid) return;
+  const data = await loadWeek(wid);
+  if (data.generatedAt && (data.updatedAt || 0) <= data.generatedAt) return;
+  const out = await generateWeek(wid, true);
+  if (out) toast('🗂 Tu resumen semanal está listo');
 }
 
 /* =================== acciones =================== */
@@ -961,6 +1180,7 @@ function listo() {
   if (!cur) return;
   const N = now();
   doneLog.push({title: cur.title, end: N, min: Math.round(worked(cur))});
+  logTask(cur, Math.round(worked(cur)));
   cur.done = true; anchor = N;
   const nx = spawnNext(cur);
   render();
@@ -1398,6 +1618,7 @@ function applyActions(actions, userText) {
         case 'complete_task': {
           const t = findT(a.id); if (!t) break;
           doneLog.push({title: t.title, end: N, min: Math.round(t === cur ? worked(t) : 0)});
+          logTask(t, Math.round(t === cur ? worked(t) : 0));
           if (t === cur) anchor = N;
           t.done = true;
           const nx = spawnNext(t);
@@ -1563,6 +1784,7 @@ async function listenForeground() {
 }
 
 $('#pushBtn').onclick = enablePush;
+$('#genWeekBtn').onclick = () => openWeek(weekId(isoDay(now())), true);
 $('#addRoutineBtn').onclick = () => { openNew(); sh.kind = 'routine'; syncSheet(); };
 $('#logoutBtn').onclick = async () => { closeAll(); await signOut(auth); };
 
@@ -1606,6 +1828,7 @@ onAuthStateChanged(auth, async user => {
   resetState(); loadLocal(); loadChat();
   showApp(true); render();
   await pullRemote(); ready = true; render();
+  autoWeekly().catch(e => console.warn('semana', e));
   listenForeground();
 });
 
@@ -1615,7 +1838,7 @@ document.addEventListener('visibilitychange', async () => {
 setInterval(render, 15000);
 
 /* Funciones usadas desde el HTML */
-Object.assign(window, {editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
+Object.assign(window, {openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
 </script>
 </body>
 </html>
