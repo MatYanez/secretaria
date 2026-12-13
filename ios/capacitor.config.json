@@ -1,0 +1,12 @@
+{
+  "appId": "cl.myanez.secretaria",
+  "appName": "Secretaria",
+  "webDir": "docs",
+  "server": {
+    "url": "https://TU-USUARIO.github.io/secretaria/",
+    "cleartext": false
+  },
+  "ios": {
+    "contentInset": "never"
+  }
+}

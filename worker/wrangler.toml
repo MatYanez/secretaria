@@ -1,0 +1,14 @@
+# Opcional: solo si algún día quieres subir el Worker con la terminal (npx wrangler deploy).
+# Si sigues el MANUAL, todo se hace desde la web de Cloudflare y este archivo no se usa.
+name = "secretaria-avisos"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+APP_URL = "https://TU-USUARIO.github.io/secretaria/"
+
+# Secretos (se cargan con: npx wrangler secret put NOMBRE)
+#   FIREBASE_SA, TEST_KEY, GEMINI_API_KEY (o ANTHROPIC_API_KEY)

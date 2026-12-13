@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0d10">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Secretaria">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<title>Secretaria</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#0d0d10;
+  --urg:#FF375F; --alta:#FF9F0A; --media:#00D2F6; --baja:#32D74B; --meet:#BF5AF2; --lunch:#FFD60A;
+  --txt:#fff; --mut:rgba(255,255,255,.55);
+}
+html,body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100dvh;background:radial-gradient(900px 500px at 50% -10%,#1d1d24 0%,transparent 70%),var(--bg)}
+.app{max-width:460px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 18px) 20px 140px}
+.view{display:none}
+.view.active{display:block;animation:fade .35s ease}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+.glass{
+  position:relative;
+  background:linear-gradient(145deg,rgba(255,255,255,.13),rgba(255,255,255,.04));
+  -webkit-backdrop-filter:blur(28px) saturate(180%);backdrop-filter:blur(28px) saturate(180%);
+  border:1px solid rgba(255,255,255,.14);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 1px rgba(255,255,255,.06),0 18px 50px rgba(0,0,0,.45);
+}
+
+.date{color:var(--mut);font-size:15px;font-weight:600;text-transform:capitalize}
+.date.top{margin-bottom:18px}
+h1{font-size:44px;font-weight:800;letter-spacing:-.03em;margin:2px 0 22px}
+.head{display:flex;align-items:center;justify-content:space-between}
+.round{width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.14);color:#fff;font-size:22px;cursor:pointer;margin-bottom:22px;background:rgba(255,255,255,.1);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:inset 0 1px 0 rgba(255,255,255,.28)}
+.label{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin:28px 4px 10px}
+
+/* Tarjeta Ahora */
+.hero-wrap{position:relative;margin-bottom:6px}
+.glow{position:absolute;inset:8% 6% -4%;background:radial-gradient(closest-side,var(--c),transparent);filter:blur(42px);opacity:.75;animation:breathe 6s ease-in-out infinite}
+@keyframes breathe{50%{transform:scale(1.08);opacity:.55}}
+.hero{border-radius:34px;padding:24px 22px 22px;overflow:hidden;cursor:pointer}
+.hero::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(160deg,color-mix(in srgb,var(--c) 30%,transparent),transparent 60%);pointer-events:none}
+.hero>*{position:relative;z-index:1}
+.pop{animation:pop .55s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes pop{from{transform:scale(.93);opacity:0}}
+.hero-top{display:flex;align-items:center;justify-content:space-between}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;background:color-mix(in srgb,var(--c) 22%,transparent);color:var(--c);border:1px solid color-mix(in srgb,var(--c) 40%,transparent)}
+.chip i{width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 10px var(--c)}
+.mini{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:14px;font-weight:700;padding:7px 14px;border-radius:999px;cursor:pointer}
+.hero h2{font-size:34px;line-height:1.08;font-weight:750;letter-spacing:-.02em;margin:16px 0 8px}
+.range{font-size:17px;color:var(--mut);font-weight:600;font-variant-numeric:tabular-nums}
+.left{display:flex;align-items:baseline;gap:8px;margin:22px 0 12px}
+.left b{font-size:64px;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums;line-height:1}
+.left span{font-size:19px;font-weight:600;color:var(--mut)}
+.left.over b{color:var(--urg)}
+.bar{height:10px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+.bar div{height:100%;border-radius:inherit;background:var(--c);box-shadow:0 0 16px var(--c);transition:width .6s}
+.acts{display:grid;grid-template-rows:0fr;transition:grid-template-rows .35s cubic-bezier(.2,.9,.3,1)}
+.acts.open{grid-template-rows:1fr}
+.acts>div{overflow:hidden}
+.actions{display:flex;gap:10px;padding:22px 6px 14px;margin:0 -6px -14px}
+.btn{border:0;font:inherit;font-size:18px;font-weight:700;height:58px;border-radius:999px;padding:0 22px;color:#fff;cursor:pointer;transition:transform .15s}
+.btn:active{transform:scale(.96)}
+.btn.primary{flex:1;background:var(--c);color:#0b0b0d;box-shadow:0 8px 30px color-mix(in srgb,var(--c) 45%,transparent),inset 0 1px 0 rgba(255,255,255,.55)}
+.btn.glass{background:rgba(255,255,255,.1)}
+.btn:disabled{opacity:.6}
+
+.next{border-radius:26px;padding:18px 20px;display:flex;align-items:center;gap:14px;cursor:pointer}
+.next .v{width:5px;align-self:stretch;border-radius:9px;background:var(--c);box-shadow:0 0 12px var(--c)}
+.next h3{font-size:21px;font-weight:700;line-height:1.2}
+.next p{color:var(--mut);font-size:15px;font-weight:600;margin-top:4px}
+
+.banner{border-radius:22px;padding:14px 16px;display:flex;gap:14px;align-items:center;margin-bottom:16px;border-color:color-mix(in srgb,var(--meet) 50%,transparent)}
+.banner b{font-size:17px}
+.banner p{color:var(--mut);font-size:14px;font-weight:600;margin-top:2px}
+.banner.push{cursor:pointer;border-color:color-mix(in srgb,var(--media) 50%,transparent)}
+.pulse{width:12px;height:12px;border-radius:50%;background:var(--c,var(--meet));box-shadow:0 0 0 0 var(--c,var(--meet));animation:pulse 1.6s infinite;flex:none}
+@keyframes pulse{70%{box-shadow:0 0 0 12px transparent}100%{box-shadow:0 0 0 0 transparent}}
+
+.empty{border-radius:34px;padding:34px 24px}
+.empty h2{font-size:32px;font-weight:800;letter-spacing:-.02em;margin-bottom:8px}
+.empty p{color:var(--mut);font-size:17px;font-weight:600}
+.pill-btn{width:100%;height:54px;margin-top:14px;border-radius:999px;font:inherit;font-size:17px;font-weight:700;color:#fff;cursor:pointer;background:rgba(255,214,10,.12)!important;border-color:rgba(255,214,10,.35)!important}
+.pill-btn:active{transform:scale(.97)}
+
+/* Día */
+.sub{color:var(--mut);font-size:16px;font-weight:600;margin:-14px 0 20px}
+.plan-btn{width:100%;height:60px;border-radius:999px;border:1px solid rgba(255,255,255,.22);font:inherit;font-size:18px;font-weight:750;color:#fff;cursor:pointer;
+  background:linear-gradient(100deg,rgba(0,210,246,.4),rgba(191,90,242,.4),rgba(255,55,95,.4),rgba(0,210,246,.4));background-size:300% 100%;
+  -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 10px 34px rgba(191,90,242,.25);transition:transform .15s}
+.plan-btn:active{transform:scale(.97)}
+.plan-btn.loading{animation:shim 1.2s linear infinite}
+@keyframes shim{to{background-position:-300% 0}}
+.row{display:grid;grid-template-columns:50px 1fr;gap:10px;margin-bottom:10px}
+.row time{font-size:15px;font-weight:700;color:var(--mut);padding-top:19px;font-variant-numeric:tabular-nums}
+.item{border-radius:22px;padding:15px 16px;display:flex;gap:12px;align-items:center;cursor:pointer;transition:transform .15s}
+.item:active{transform:scale(.98)}
+.item .dot{width:10px;height:10px;border-radius:50%;background:var(--c);box-shadow:0 0 12px var(--c);flex:none}
+.item h4{font-size:18px;font-weight:700;line-height:1.2}
+.item p{font-size:14px;color:var(--mut);font-weight:600;margin-top:3px}
+.item.now{border-color:var(--c);box-shadow:0 0 30px color-mix(in srgb,var(--c) 35%,transparent),inset 0 1px 0 rgba(255,255,255,.28)}
+.item.past{opacity:.38}
+.item.done{cursor:default}
+.item.done h4{text-decoration:line-through}
+.item.ghost{border-style:dashed;background:rgba(255,255,255,.03);cursor:default;box-shadow:none}
+.tag-now{margin-left:auto;font-size:11px;font-weight:800;letter-spacing:.06em;color:#0b0b0d;background:var(--c);padding:4px 9px;border-radius:99px;flex:none}
+
+/* Barra inferior */
+.tabbar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:6px;border-radius:999px;z-index:20}
+.tab{border:0;background:none;color:var(--mut);font:inherit;font-size:16px;font-weight:700;padding:0 24px;height:50px;border-radius:999px;cursor:pointer;transition:.2s}
+.tab.active{color:#fff;background:rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.add{width:56px;height:56px;border-radius:50%;border:0;background:var(--media);color:#0b0b0d;font-size:32px;font-weight:500;cursor:pointer;box-shadow:0 6px 24px rgba(0,210,246,.5),inset 0 1px 0 rgba(255,255,255,.6);transition:transform .15s}
+.add:active{transform:scale(.92)}
+
+/* Hojas */
+#scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:.3s;z-index:30}
+#scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;margin:0 auto;max-width:460px;max-height:90dvh;overflow-y:auto;border-radius:34px 34px 0 0;padding:12px 20px calc(env(safe-area-inset-bottom) + 24px);transform:translateY(105%);transition:transform .45s cubic-bezier(.2,.9,.3,1);z-index:31;background:linear-gradient(160deg,rgba(44,44,50,.8),rgba(22,22,26,.92))}
+.sheet.on{transform:none}
+.grab{width:40px;height:5px;border-radius:9px;background:rgba(255,255,255,.3);margin:0 auto 16px}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.sheet h3{font-size:28px;font-weight:800}
+.del{background:none;border:0;color:var(--urg);font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+.flabel{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:18px 4px 8px}
+textarea,input[type=email],input[type=password]{width:100%;border-radius:22px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);color:#fff;font:inherit;font-weight:600;outline:none}
+textarea{min-height:96px;font-size:22px;padding:16px;resize:none}
+input[type=email],input[type=password]{height:58px;font-size:18px;padding:0 18px;margin-bottom:10px}
+textarea:focus,input:focus{border-color:rgba(0,210,246,.6);outline:none}
+textarea::placeholder,input::placeholder{color:rgba(255,255,255,.35)}
+input[type=time]{color-scheme:dark;-webkit-appearance:none;appearance:none;width:100%;height:56px;border-radius:18px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);color:#fff;font:inherit;font-size:22px;font-weight:700;padding:0 16px;display:flex;align-items:center}
+.seg{display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.08)}
+.seg button{flex:1;height:42px;border:0;border-radius:999px;background:none;color:var(--mut);font:inherit;font-size:15px;font-weight:700;cursor:pointer;transition:.2s}
+.seg button.on{background:rgba(255,255,255,.18);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.seg.color button.on{background:var(--c);color:#0b0b0d;box-shadow:0 4px 16px color-mix(in srgb,var(--c) 45%,transparent)}
+#kindSeg{margin-bottom:14px}
+.stepper{display:flex;align-items:center;justify-content:space-between;border-radius:22px;padding:8px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1)}
+.stepper button{width:52px;height:52px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.1);color:#fff;font-size:26px;font-weight:600;cursor:pointer}
+.stepper b{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
+.toggle-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 4px}
+.toggle-row b{font-size:18px}
+.toggle-row small{display:block;color:var(--mut);font-size:14px;font-weight:500;margin-top:2px}
+.sw{position:relative;width:56px;height:34px;flex:none}
+.sw input{opacity:0;position:absolute;inset:0;z-index:1;cursor:pointer}
+.sw span{position:absolute;inset:0;border-radius:99px;background:rgba(255,255,255,.18);transition:.25s}
+.sw span::after{content:"";position:absolute;top:3px;left:3px;width:28px;height:28px;border-radius:50%;background:#fff;transition:.25s;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.sw input:checked+span{background:var(--urg);box-shadow:0 0 18px rgba(255,55,95,.5)}
+.sw input:checked+span::after{transform:translateX(22px)}
+.est{color:var(--mut);font-size:15px;font-weight:600;margin:0 4px 6px;min-height:20px}
+.sheet .btn.primary{width:100%;margin-top:22px;--c:var(--media)}
+.info{border-radius:22px;padding:4px 18px;margin-top:4px}
+.info div{display:flex;justify-content:space-between;gap:10px;padding:14px 0;font-size:17px;font-weight:600;border-bottom:1px solid rgba(255,255,255,.08)}
+.info div:last-child{border:0}
+.info span{color:var(--mut);text-align:right}
+.wide{width:100%;margin-top:12px;height:54px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+.wide.cyan{background:rgba(0,210,246,.16);border-color:rgba(0,210,246,.45)}
+.hint{color:var(--mut);font-size:14px;line-height:1.4;margin:10px 4px 0}
+.textbtn{display:block;margin:18px auto 0;background:none;border:0;color:var(--urg);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.hide{display:none!important}
+.shake{animation:shake .35s}
+@keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+
+/* Login */
+.login{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;justify-content:center;padding:24px;max-width:460px;margin:0 auto}
+.logo{width:76px;height:76px;border-radius:22px;display:grid;place-items:center;font-size:38px;color:#0b0b0d;background:linear-gradient(145deg,#5ee6ff,#00D2F6 45%,#BF5AF2);box-shadow:0 12px 40px rgba(0,210,246,.4),inset 0 1px 0 rgba(255,255,255,.6);margin-bottom:22px}
+.login h1{margin-bottom:6px}
+.login p.sub2{color:var(--mut);font-size:17px;font-weight:600;margin-bottom:26px}
+.login .btn{width:100%;--c:var(--media);margin-top:6px}
+.err{color:var(--urg);font-size:15px;font-weight:600;min-height:22px;margin-top:12px}
+#splash{position:fixed;inset:0;display:grid;place-items:center;z-index:60;background:var(--bg)}
+#splash .logo{margin:0;animation:breathe 1.6s ease-in-out infinite}
+
+#toast{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translate(-50%,-160%);padding:14px 20px;border-radius:999px;font-size:16px;font-weight:700;z-index:70;transition:transform .45s cubic-bezier(.2,.9,.3,1);white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;background:rgba(40,40,46,.7)}
+#toast.on{transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<div id="splash"><div class="logo">✦</div></div>
+
+<!-- Inicio de sesión -->
+<div id="login" class="login hide">
+  <div class="logo">✦</div>
+  <h1>Secretaria</h1>
+  <p class="sub2">Entra con tu correo y contraseña.</p>
+  <input type="email" id="lEmail" placeholder="Correo" autocomplete="username">
+  <input type="password" id="lPass" placeholder="Contraseña" autocomplete="current-password">
+  <button class="btn primary" id="lBtn">Entrar</button>
+  <p class="err" id="lErr"></p>
+</div>
+
+<div class="app hide" id="appRoot">
+  <section id="v-ahora" class="view active"></section>
+  <section id="v-dia" class="view"></section>
+</div>
+
+<nav class="tabbar glass hide" id="tabbar">
+  <button class="tab active" data-v="ahora">Ahora</button>
+  <button class="add" id="addBtn" aria-label="Anotar">+</button>
+  <button class="tab" data-v="dia">Día</button>
+</nav>
+
+<div id="scrim"></div>
+
+<!-- Hoja: anotar / editar -->
+<div id="sheet" class="sheet glass">
+  <div class="grab"></div>
+  <div class="sheet-head"><h3 id="shTitle">Anotar</h3><button class="del hide" id="delBtn">Eliminar</button></div>
+  <div class="seg" id="kindSeg"><button data-k="task" class="on">Tarea</button><button data-k="meet">Reunión</button></div>
+  <textarea id="txt" placeholder="¿Qué hay que hacer?"></textarea>
+
+  <div id="fNew">
+    <div class="toggle-row">
+      <div><b>Urgente</b><small>Entra ahora y corre lo demás</small></div>
+      <label class="sw"><input type="checkbox" id="urg"><span></span></label>
+    </div>
+    <p class="est" id="est"></p>
+  </div>
+
+  <div id="fEdit" class="hide">
+    <p class="flabel">Prioridad</p>
+    <div class="seg color" id="prioSeg">
+      <button data-p="0" style="--c:var(--urg)">Urgente</button>
+      <button data-p="1" style="--c:var(--alta)">Alta</button>
+      <button data-p="2" style="--c:var(--media)">Media</button>
+      <button data-p="3" style="--c:var(--baja)">Baja</button>
+    </div>
+    <p class="flabel" id="leftLbl">Tiempo</p>
+    <div class="stepper"><button id="minus">−</button><b id="stepVal">30 min</b><button id="plus">+</button></div>
+  </div>
+
+  <div id="fMeet" class="hide">
+    <p class="flabel">Hora</p>
+    <input type="time" id="mTime">
+    <p class="flabel">Duración</p>
+    <div class="seg color" id="durSeg" style="--c:var(--meet)">
+      <button data-d="15">15</button><button data-d="30">30</button><button data-d="45">45</button><button data-d="60">1 h</button><button data-d="90">1,5 h</button>
+    </div>
+  </div>
+
+  <button class="btn primary" id="saveBtn">Agregar</button>
+</div>
+
+<!-- Hoja: ajustes -->
+<div id="cfg" class="sheet glass">
+  <div class="grab"></div>
+  <div class="sheet-head"><h3>Ajustes</h3></div>
+  <div class="info glass">
+    <div>Lunes a jueves<span>09:00 – 18:30</span></div>
+    <div>Viernes<span>09:00 – 16:20</span></div>
+    <div>Colación<span>40 min, cuando quieras</span></div>
+  </div>
+  <p class="flabel">Avisos</p>
+  <button class="wide cyan" id="pushBtn">🔔 Activar avisos</button>
+  <p class="hint" id="pushHint"></p>
+  <button class="textbtn" id="logoutBtn">Cerrar sesión</button>
+</div>
+
+<div id="toast" class="glass"></div>
+
+<script src="config.js"></script>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getFirestore, doc, getDoc, setDoc, arrayUnion } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getMessaging, getToken, onMessage, isSupported } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js';
+
+/* =================== Firebase =================== */
+const CFG = self.SECRETARIA_CONFIG;
+const fbApp = initializeApp(CFG.firebase);
+const auth = getAuth(fbApp);
+const db = getFirestore(fbApp);
+let UID = null;
+
+/* =================== utilidades =================== */
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+const now = () => new Date();
+const addMin = (d, m) => new Date(d.getTime() + m * 60000);
+const pad = n => String(n).padStart(2, '0');
+const fmt = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const round5 = d => { const x = new Date(d); x.setSeconds(0,0); x.setMinutes(Math.ceil(x.getMinutes()/5)*5); return x; };
+const mins = ms => Math.round(ms / 60000);
+const dur = m => m >= 60 ? `${Math.floor(m/60)} h${m%60 ? ' ' + (m%60) + ' min' : ''}` : `${m} min`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const startOfDay = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); };
+const dayKey = d => `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+const at = hhmm => { const [h, m] = hhmm.split(':').map(Number); const d = now(); d.setHours(h, m, 0, 0); return d; };
+const PRIO = ['Urgente', 'Alta', 'Media', 'Baja'];
+const PCOL = ['var(--urg)', 'var(--alta)', 'var(--media)', 'var(--baja)'];
+const HEX = {urg: '#FF375F', alta: '#FF9F0A', media: '#00D2F6', baja: '#32D74B', meet: '#BF5AF2', lunch: '#FFD60A'};
+const labelOf = t => t.urgent ? 'Urgente' : PRIO[t.prio];
+const colorOf = t => t.urgent ? 'var(--urg)' : PCOL[t.prio];
+const hexOf = t => t.urgent ? HEX.urg : [HEX.urg, HEX.alta, HEX.media, HEX.baja][t.prio];
+const fecha = d => d.toLocaleDateString('es-CL', {weekday: 'long', day: 'numeric', month: 'long'});
+const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+
+/* =================== horario =================== */
+const LUNCH = 40;
+const LUNCH_FROM = '13:30';
+const HOURS = {1: ['09:00', '18:30'], 2: ['09:00', '18:30'], 3: ['09:00', '18:30'], 4: ['09:00', '18:30'], 5: ['09:00', '16:20']};
+const workHours = d => HOURS[d.getDay()] || null;
+const DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+function nextWorkday(N) {
+  const x = new Date(N); x.setHours(12, 0, 0, 0);
+  for (let i = 1; i <= 7; i++) { x.setDate(x.getDate() + 1); if (workHours(x)) return {label: i === 1 ? 'mañana' : 'el ' + DAYS[x.getDay()], start: workHours(x)[0]}; }
+}
+
+/* =================== estado =================== */
+const KEY = 'secretaria_v1_';
+let tasks = [], meetings = [], doneLog = [], anchor = now(), seq = 1, lunchAt = null, lunchCut = null;
+let blocks = [], tomorrow = [], cur = null, curPlannedEnd = null, curPlannedMin = 0, lastKey = '';
+let updatedAt = 0, lastSaved = '', saveTimer = null, lastQueue = '', ready = false;
+const T = (title, min, prio, urgent = false) => ({id: seq++, title, min, remaining: min, prio, urgent, done: false});
+
+function serialize() {
+  return {day0: startOfDay(now()), tasks, meetings, doneLog, anchor, seq, lunchAt, lunchCut};
+}
+
+function applyState(d) {
+  seq = d.seq || 1; tasks = d.tasks || [];
+  meetings = (d.meetings || []).map(m => ({...m, start: new Date(m.start)}));
+  doneLog = (d.doneLog || []).map(x => ({...x, end: new Date(x.end)}));
+  anchor = new Date(Math.min(new Date(d.anchor || now()), now()));
+  lunchAt = d.lunchAt ? new Date(d.lunchAt) : null;
+  lunchCut = d.lunchCut ? new Date(d.lunchCut) : null;
+  if ((d.day0 || 0) < startOfDay(now())) {
+    // Día nuevo: lo pendiente sube de prioridad y se limpia lo hecho
+    const N = now();
+    tasks = tasks.filter(t => !t.done).map(t => t.urgent ? t : {...t, prio: Math.max(1, t.prio - 1)});
+    doneLog = []; lunchAt = null; lunchCut = null; anchor = N;
+    meetings = meetings.filter(m => mEnd(m) > N);
+  }
+}
+
+function resetState() {
+  tasks = []; meetings = []; doneLog = []; anchor = now(); seq = 1; lunchAt = null; lunchCut = null;
+  updatedAt = 0; lastSaved = ''; lastQueue = '';
+}
+
+function loadLocal() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY + UID));
+    if (raw && raw.s) { applyState(JSON.parse(raw.s)); updatedAt = raw.updatedAt || 0; lastSaved = raw.s; }
+  } catch (e) {}
+}
+
+async function pullRemote() {
+  try {
+    const snap = await getDoc(doc(db, 'users', UID));
+    if (snap.exists()) {
+      const d = snap.data();
+      if ((d.updatedAt || 0) > updatedAt && d.state) {
+        applyState(JSON.parse(d.state)); updatedAt = d.updatedAt; lastSaved = d.state;
+        try { localStorage.setItem(KEY + UID, JSON.stringify({s: d.state, updatedAt})); } catch (e) {}
+      }
+    }
+  } catch (e) { console.warn('No se pudo leer Firestore', e); }
+}
+
+function save() {
+  if (!ready) return; // no guardar hasta haber leído la nube
+  const s = JSON.stringify(serialize());
+  if (s === lastSaved) return;
+  lastSaved = s; updatedAt = Date.now();
+  try { localStorage.setItem(KEY + UID, JSON.stringify({s, updatedAt})); } catch (e) {}
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(pushRemote, 800);
+}
+
+async function pushRemote() {
+  if (!UID) return;
+  try { await setDoc(doc(db, 'users', UID), {state: lastSaved, updatedAt}); }
+  catch (e) { console.warn('No se pudo guardar', e); toast('⚠️ Sin conexión, se guardó en el celular'); }
+}
+
+/* =================== bloques fijos =================== */
+const mEnd = m => addMin(m.start, m.min);
+const lunchToday = () => lunchAt && dayKey(lunchAt) === dayKey(now());
+function lunchObj() {
+  if (!lunchToday()) return null;
+  const m = {id: 'lunch', type: 'lunch', title: 'Colación', start: lunchAt, min: LUNCH, done: false};
+  if (lunchCut && lunchCut > lunchAt && lunchCut < mEnd(m)) { m.min = Math.max(1, (lunchCut - lunchAt) / 60000); m.done = true; }
+  return m;
+}
+const fixedToday = () => [...meetings, lunchObj()].filter(m => m).filter(m => dayKey(m.start) === dayKey(now())).sort((a, b) => a.start - b.start);
+const activeMeeting = N => fixedToday().find(m => !m.done && m.start <= N && N < mEnd(m));
+const nextMeeting = N => fixedToday().filter(m => !m.done && m.type !== 'lunch' && m.start > N)[0];
+const fxColor = m => m.type === 'lunch' ? 'var(--lunch)' : 'var(--meet)';
+const fxLabel = m => m.type === 'lunch' ? 'Colación' : 'Reunión';
+
+/* =================== planificador =================== */
+function schedule() {
+  const N = now(), hrs = workHours(N);
+  blocks = []; tomorrow = []; curPlannedEnd = null; curPlannedMin = 0;
+  const fx = fixedToday();
+  const queue = tasks.filter(t => !t.done);
+  cur = queue[0] || null;
+  if (!hrs) { tomorrow = queue; fx.forEach(m => blocks.push({kind: 'fx', m, start: m.start, end: mEnd(m)})); return; }
+  const ws = at(hrs[0]), weReal = at(hrs[1]);
+  // Si aún no tomas colación, se reservan 40 min del día
+  const we = !lunchToday() && N < weReal ? addMin(weReal, -LUNCH) : weReal;
+  let t = new Date(Math.max(anchor, ws));
+
+  queue.forEach((task, i) => {
+    let rem = task.remaining, first = true;
+    while (rem > 0.5) {
+      if (t >= we) { if (!tomorrow.includes(task)) tomorrow.push(task); return; }
+      const tEnd = addMin(t, rem);
+      const m = fx.find(m => m.start < tEnd && mEnd(m) > t);
+      if (m) {
+        if (m.start <= t) { t = mEnd(m); continue; }
+        const chunk = (m.start - t) / 60000;
+        if (chunk >= 10 || i === 0) { blocks.push({kind: 'task', task, start: t, end: new Date(m.start), cont: !first}); rem -= chunk; first = false; }
+        t = mEnd(m); continue;
+      }
+      if (tEnd > we) {
+        const chunk = (we - t) / 60000;
+        if (chunk >= 10) { blocks.push({kind: 'task', task, start: t, end: new Date(we), cont: !first}); rem -= chunk; first = false; }
+        t = new Date(we); continue;
+      }
+      blocks.push({kind: 'task', task, start: t, end: tEnd, cont: !first});
+      t = tEnd; rem = 0;
+    }
+    if (i === 0) {
+      curPlannedEnd = new Date(t);
+      const lb = blocks[blocks.length - 1];
+      curPlannedMin = lb && lb.task === task ? (lb.end - lb.start) / 60000 : 0;
+    }
+    // Tarea actual pasada de tiempo: se estira hasta ahora (sin pisar reuniones)
+    if (i === 0 && t < N && N < weReal && !activeMeeting(N)) {
+      const fxEnd = fx.filter(m => mEnd(m) <= N && mEnd(m) > t).reduce((a, m) => Math.max(a, mEnd(m)), 0);
+      const lb = blocks[blocks.length - 1];
+      if (fxEnd) blocks.push({kind: 'task', task, start: new Date(fxEnd), end: new Date(N), cont: true});
+      else if (lb && lb.task === task) lb.end = new Date(N);
+    }
+    if (i === 0 && t < N) t = new Date(N);
+  });
+  fx.forEach(m => blocks.push({kind: 'fx', m, start: m.start, end: mEnd(m)}));
+  blocks.sort((a, b) => a.start - b.start);
+}
+
+function worked(task) {
+  const N = now();
+  return blocks.filter(b => b.kind === 'task' && b.task === task && b.start < N)
+    .reduce((s, b) => s + (Math.min(N, b.end) - b.start) / 60000, 0);
+}
+
+/* =================== cola de avisos (la lee el Worker) =================== */
+function buildQueue() {
+  const N = now().getTime(), items = [];
+  const add = (id, t, title, body) => { if (t > N - 60000 && t < N + 36 * 3600e3) items.push({id, at: t, title, body}); };
+
+  if (cur && curPlannedEnd) {
+    const e = curPlannedEnd.getTime();
+    const nb = blocks.find(b => b.start >= curPlannedEnd && !(b.kind === 'task' && b.task === cur));
+    const nextTxt = nb ? ` Sigue: ${nb.kind === 'fx' ? nb.m.title : nb.task.title}.` : '';
+    if (curPlannedMin >= 10) add(`t${cur.id}-5-${e}`, e - 5 * 60000, 'Quedan 5 min', `${cur.title} termina a las ${fmt(curPlannedEnd)}.${nextTxt}`);
+    add(`t${cur.id}-0-${e}`, e, '¿Terminaste?', `Se acabó el tiempo de ${cur.title}. Toca para marcar Listo o sumar 15 min.`);
+  }
+  meetings.filter(m => !m.done).forEach(m => {
+    const s = m.start.getTime();
+    add(`m${m.id}-10-${s}`, s - 10 * 60000, 'Reunión en 10 min', `${m.title} · ${fmt(m.start)} a ${fmt(mEnd(m))}. Ve cerrando lo que estás haciendo.`);
+    add(`m${m.id}-0-${s}`, s, 'Empieza tu reunión', `${m.title} comienza ahora.`);
+  });
+  const hrs = workHours(now());
+  if (hrs && !lunchToday()) add(`l-${dayKey(now())}`, at(LUNCH_FROM).getTime(), 'Hora de colación', `Cuando quieras, toma tus ${LUNCH} min desde la app.`);
+  const lo = lunchObj();
+  if (lo && !lo.done) { const e = mEnd(lo).getTime(); add(`le-${e}`, e, 'Se acabó la colación', cur ? `Volvemos con: ${cur.title}.` : 'Hora de volver.'); }
+  return JSON.stringify(items.sort((a, b) => a.at - b.at));
+}
+
+function syncQueue() {
+  if (!UID || !ready) return;
+  const q = buildQueue();
+  if (q === lastQueue) return;
+  lastQueue = q;
+  setDoc(doc(db, 'queues', UID), {itemsJson: q, updatedAt: Date.now()}, {merge: true}).catch(e => console.warn('cola', e));
+}
+
+/* =================== Live Activity (solo en la versión nativa) =================== */
+let lastLive = '';
+function syncLive() {
+  const C = window.Capacitor;
+  if (!C || !(C.isNativePlatform && C.isNativePlatform())) return;
+  const LA = (C.Plugins && C.Plugins.LiveActivity) || (C.registerPlugin && C.registerPlugin('LiveActivity'));
+  if (!LA) return;
+  const N = now(), am = activeMeeting(N);
+  let data = null;
+  if (am) {
+    const nx = blocks.find(b => b.start >= mEnd(am) - 1000);
+    data = {title: am.title, label: fxLabel(am), colorHex: am.type === 'lunch' ? HEX.lunch : HEX.meet,
+      startMs: am.start.getTime(), endMs: mEnd(am).getTime(), next: nx ? 'Después: ' + (nx.kind === 'fx' ? nx.m.title : nx.task.title) : ''};
+  } else if (cur) {
+    const cb = blocks.filter(b => b.kind === 'task' && b.task === cur);
+    const ch = cb.find(b => b.start <= N && N < b.end);
+    if (ch && curPlannedEnd) {
+      const nx = blocks.find(b => b.start >= N && !(b.kind === 'task' && b.task === cur));
+      data = {title: cur.title, label: labelOf(cur), colorHex: hexOf(cur), startMs: cb[0].start.getTime(),
+        endMs: Math.max(curPlannedEnd.getTime(), N.getTime() + 60000), next: nx ? 'Sigue: ' + (nx.kind === 'fx' ? nx.m.title : nx.task.title) : ''};
+    }
+  }
+  const k = JSON.stringify(data);
+  if (k === lastLive) return;
+  lastLive = k;
+  (data ? LA.show(data) : LA.hide()).catch(e => console.warn('LiveActivity', e));
+}
+
+/* =================== pantalla Ahora =================== */
+let heroOpen = false;
+function toggleHero(el) { heroOpen = !heroOpen; el.querySelector('.acts').classList.toggle('open', heroOpen); }
+
+function hero({c, chip, title, range, left, leftLbl, over, pct, actions, key, edit}) {
+  const pop = key !== lastKey ? 'pop' : '';
+  if (key !== lastKey) heroOpen = false;
+  return `<div class="hero-wrap" style="--c:${c}"><div class="glow"></div>
+    <div class="hero glass ${pop}" onclick="toggleHero(this)">
+      <div class="hero-top"><span class="chip"><i></i>${chip}</span>${edit ? `<button class="mini" onclick="event.stopPropagation();${edit}">Editar</button>` : ''}</div>
+      <h2>${esc(title)}</h2>
+      <p class="range">${range}</p>
+      <div class="left ${over ? 'over' : ''}"><b>${left}</b><span>${leftLbl}</span></div>
+      <div class="bar"><div style="width:${pct}%"></div></div>
+      <div class="acts ${heroOpen ? 'open' : ''}"><div><div class="actions" onclick="event.stopPropagation()">${actions}</div></div></div>
+    </div></div>`;
+}
+
+const emptyCard = (title, text) => `<div class="empty glass"><h2>${title}</h2><p>${text}</p></div>`;
+
+function pushBanner() {
+  if (typeof Notification === 'undefined' || !isStandalone() || Notification.permission !== 'default') return '';
+  return `<div class="banner glass push" style="--c:var(--media)" onclick="enablePush()"><i class="pulse"></i><div><b>Activa los avisos</b><p>Toca aquí para recibir avisos de tareas y reuniones.</p></div></div>`;
+}
+
+function renderAhora() {
+  const N = now(), am = activeMeeting(N), nm = nextMeeting(N);
+  const hrs = workHours(N), nw = nextWorkday(N);
+  const ws = hrs ? at(hrs[0]) : null, we = hrs ? at(hrs[1]) : null;
+  const pendN = tasks.filter(t => !t.done).length;
+  let h = `<p class="date top">${fecha(N)} · ${fmt(N)}</p>` + pushBanner();
+  let key = '', nx = null;
+
+  if (nm && !am) {
+    const m = Math.ceil((nm.start - N) / 60000);
+    if (m <= 10) h += `<div class="banner glass"><i class="pulse"></i><div><b>Reunión en ${m} min</b><p>${esc(nm.title)} · ${fmt(nm.start)}</p></div></div>`;
+  }
+
+  if (am) {
+    key = 'm' + am.id;
+    const left = Math.max(0, Math.ceil((mEnd(am) - N) / 60000)), isL = am.type === 'lunch';
+    h += hero({c: fxColor(am), chip: fxLabel(am), title: am.title, key,
+      edit: isL ? '' : `editMeet(${am.id})`,
+      range: `${fmt(am.start)} – ${fmt(mEnd(am))}`, left, leftLbl: 'min restantes',
+      pct: Math.min(100, (N - am.start) / (am.min * 600)),
+      actions: `<button class="btn primary" onclick="endFixed('${am.id}')">${isL ? 'Volver antes' : 'Terminé la reunión'}</button>`});
+    nx = blocks.find(b => b.start >= mEnd(am) - 1000);
+  } else if (!hrs) {
+    key = 'weekend';
+    h += emptyCard('Fin de semana ✦', `Tu próxima jornada parte ${nw.label} a las ${nw.start}.${pendN ? ` Tienes ${pendN} pendientes esperando.` : ''}`);
+  } else if (N >= we) {
+    key = 'end';
+    const n = tomorrow.length;
+    h += emptyCard('Jornada terminada ✦', n ? `${n} ${n === 1 ? 'tarea pasa' : 'tareas pasan'} a ${nw.label} con más prioridad.` : 'Terminaste todo por hoy.');
+  } else if (cur) {
+    const cb = blocks.filter(b => b.kind === 'task' && b.task === cur);
+    if (!cb.length) {
+      key = 'end';
+      h += emptyCard('Sin espacio hoy', `Lo pendiente pasa a ${nw.label}.`);
+    } else if (cb[0].start > N) {
+      key = 'free';
+      h += emptyCard('Libre', N < ws ? `Tu jornada parte a las ${hrs[0]}.` : `Lo siguiente parte a las ${fmt(cb[0].start)}.`);
+      nx = blocks.find(b => b.start >= N);
+    } else {
+      key = 't' + cur.id;
+      const w = worked(cur), total = cur.remaining, left = Math.round(total - w), over = left < 0;
+      const ch = cb.find(b => b.start <= N && N < b.end) || cb[cb.length - 1];
+      h += hero({c: colorOf(cur), chip: labelOf(cur), title: cur.title, key, edit: `editTask(${cur.id})`,
+        range: `${fmt(ch.start)} – ${fmt(ch.end)}`,
+        left: over ? '+' + (-left) : left,
+        leftLbl: over ? 'min pasado · ¿la terminaste?' : (left === 1 ? 'min restante' : 'min restantes'),
+        over, pct: over ? 100 : Math.max(2, w / total * 100),
+        actions: `<button class="btn primary" onclick="listo()">✓ Listo</button><button class="btn glass" onclick="plus15()">+15 min</button>`});
+      nx = blocks.find(b => b.start >= N && !(b.kind === 'task' && b.task === cur));
+    }
+  } else {
+    key = 'empty';
+    h += emptyCard('Todo listo ✦', 'No tienes tareas pendientes. Toca + para anotar una.');
+  }
+
+  if (hrs && !am && !lunchToday() && N >= at(LUNCH_FROM) && N < we) {
+    h += `<button class="pill-btn glass" onclick="takeLunch()">🍽 Tomar colación · ${LUNCH} min</button>`;
+  }
+
+  if (nx) {
+    const isF = nx.kind === 'fx';
+    const title = isF ? nx.m.title : nx.task.title + (nx.cont ? ' (sigue)' : '');
+    const c = isF ? fxColor(nx.m) : colorOf(nx.task);
+    const click = isF ? (nx.m.type === 'lunch' ? '' : `editMeet(${nx.m.id})`) : `editTask(${nx.task.id})`;
+    h += `<p class="label">Después</p><div class="next glass" style="--c:${c}" onclick="${click}"><div class="v"></div><div>
+      <h3>${esc(title)}</h3><p>${fmt(nx.start)} · ${dur(mins(nx.end - nx.start))} · ${isF ? fxLabel(nx.m) : labelOf(nx.task)}</p></div></div>`;
+  }
+
+  if (lastKey && key !== lastKey && key.startsWith('m')) {
+    toast(am && am.type === 'lunch' ? '🍽 Hora de colación' : '📅 Cambiando a tu reunión');
+    navigator.vibrate && navigator.vibrate(200);
+  }
+  lastKey = key;
+  $('#v-ahora').innerHTML = h;
+}
+
+/* =================== pantalla Día =================== */
+function renderDia() {
+  const N = now();
+  const pend = tasks.filter(t => !t.done).length;
+  const lastTask = [...blocks].reverse().find(b => b.kind === 'task');
+  const hrs = workHours(N), nw = nextWorkday(N);
+  let h = `<p class="date">${fecha(N)}</p>
+    <div class="head"><h1>Hoy</h1><button class="round" onclick="openCfg()" aria-label="Ajustes">⚙︎</button></div>
+    <p class="sub">${pend} ${pend === 1 ? 'tarea' : 'tareas'} · ${hrs ? `jornada ${hrs[0]}–${hrs[1]}` : 'fin de semana'}${lastTask ? ' · terminas ~' + fmt(lastTask.end) : ''}</p>
+    <button class="plan-btn" onclick="armar(this)">✦ Armar mi día</button>
+    <p class="label">Plan</p>`;
+
+  blocks.forEach(b => {
+    const isF = b.kind === 'fx';
+    const isNow = b.start <= N && N < b.end && (isF ? !b.m.done : !activeMeeting(N) && b.task === cur);
+    const past = b.end <= N && !isNow;
+    const c = isF ? fxColor(b.m) : colorOf(b.task);
+    const title = isF ? b.m.title : b.task.title + (b.cont ? ' (sigue)' : '');
+    const meta = `${dur(mins(b.end - b.start))} · ${isF ? fxLabel(b.m) : labelOf(b.task)}`;
+    const click = isF ? (b.m.type === 'lunch' ? '' : `editMeet(${b.m.id})`) : `editTask(${b.task.id})`;
+    h += `<div class="row"><time>${fmt(b.start)}</time>
+      <div class="item glass ${isNow ? 'now' : ''} ${past ? 'past' : ''}" style="--c:${c}" onclick="${click}">
+        <span class="dot"></span><div><h4>${esc(title)}</h4><p>${meta}</p></div>
+        ${isNow ? '<span class="tag-now">AHORA</span>' : ''}</div></div>`;
+  });
+  if (!blocks.length && hrs) h += `<p class="hint">Aún no hay nada en el plan. Toca + para anotar.</p>`;
+
+  if (hrs && !lunchToday() && N < at(hrs[1])) {
+    h += `<div class="row"><time>🍽</time><div class="item ghost" style="--c:var(--lunch)"><span class="dot"></span>
+      <div><h4>Colación</h4><p>${LUNCH} min · desde las ${LUNCH_FROM}, cuando quieras</p></div></div></div>`;
+  }
+
+  if (tomorrow.length) {
+    h += `<p class="label">Pasa a ${nw.label}</p>`;
+    tomorrow.forEach(t => {
+      h += `<div class="row"><time>—</time><div class="item glass" style="--c:${colorOf(t)}" onclick="editTask(${t.id})"><span class="dot"></span>
+        <div><h4>${esc(t.title)}</h4><p>${dur(t.remaining)} · ${labelOf(t)}</p></div></div></div>`;
+    });
+  }
+
+  if (doneLog.length) {
+    h += `<p class="label">Hecho</p>`;
+    doneLog.slice().reverse().forEach(d => {
+      h += `<div class="row"><time>${fmt(d.end)}</time><div class="item glass past done" style="--c:var(--baja)"><span class="dot"></span>
+        <div><h4>${esc(d.title)}</h4><p>✓ ${dur(Math.max(1, d.min))}</p></div></div></div>`;
+    });
+  }
+  $('#v-dia').innerHTML = h;
+}
+
+function render() {
+  if (!UID) return;
+  schedule(); renderAhora(); renderDia(); save(); syncQueue(); syncLive();
+}
+
+/* =================== acciones =================== */
+function listo() {
+  if (!cur) return;
+  const N = now();
+  doneLog.push({title: cur.title, end: N, min: Math.round(worked(cur))});
+  cur.done = true; anchor = N;
+  render();
+  toast(cur ? `✓ Listo · sigue: ${cur.title}` : '✓ ¡Terminaste todo!');
+}
+
+function plus15() {
+  if (!cur) return;
+  cur.remaining = Math.max(cur.remaining, Math.ceil(worked(cur))) + 15;
+  render(); toast('+15 min · el resto se corre');
+}
+
+function endFixed(id) {
+  const N = now();
+  if (id === 'lunch') { lunchCut = N; render(); toast(cur ? `Volviendo a: ${cur.title}` : 'Colación terminada'); return; }
+  const m = meetings.find(x => x.id == id);
+  m.min = Math.max(1, (N - m.start) / 60000); m.done = true;
+  render(); toast(cur ? `Volviendo a: ${cur.title}` : 'Reunión terminada');
+}
+
+function takeLunch() {
+  pauseCur();
+  lunchAt = now(); lunchCut = null; anchor = now();
+  render();
+  toast(`🍽 Buen provecho · vuelves ${fmt(addMin(lunchAt, LUNCH))}`);
+}
+
+function pauseCur() {
+  if (cur) cur.remaining = Math.max(5, Math.round(cur.remaining - worked(cur)));
+}
+
+function insertByPrio(t) {
+  const und = tasks.filter(x => !x.done && x !== t);
+  const after = und.find((x, i) => i > 0 && !x.urgent && x.prio > t.prio);
+  if (after) tasks.splice(tasks.indexOf(after), 0, t); else tasks.push(t);
+}
+
+/* "Armar mi día": usa la IA del Worker si está configurada; si no, ordena por prioridad */
+async function armar(btn) {
+  btn.classList.add('loading'); btn.textContent = '✦ Pensando…';
+  const und = tasks.filter(t => !t.done);
+  let plan = null;
+  if (CFG.workerUrl && !CFG.workerUrl.includes('TU-SUBDOMINIO') && und.length) {
+    try {
+      const N = now(), hrs = workHours(N);
+      const body = {
+        ahora: N.toISOString(), dia: DAYS[N.getDay()], jornada: hrs, colacionTomada: !!lunchToday(),
+        tareas: und.map(t => ({id: t.id, titulo: t.title, minutos: Math.max(5, Math.round(t.remaining - (t === cur ? worked(t) : 0))), urgente: t.urgent, prioridad: t.prio})),
+        reuniones: fixedToday().filter(m => m.type !== 'lunch' && !m.done).map(m => ({titulo: m.title, inicio: fmt(m.start), fin: fmt(mEnd(m))}))
+      };
+      const tok = await auth.currentUser.getIdToken();
+      const r = await fetch(CFG.workerUrl + '/plan', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + tok}, body: JSON.stringify(body)});
+      if (r.ok) plan = await r.json();
+    } catch (e) { console.warn('IA no disponible', e); }
+  }
+  pauseCur();
+  if (plan && Array.isArray(plan.order) && plan.order.length) {
+    const byId = new Map(und.map(t => [t.id, t]));
+    const ordered = [];
+    plan.order.forEach(o => {
+      const t = byId.get(Number(o.id)); if (!t) return;
+      byId.delete(t.id);
+      if (o.minutes > 0) t.remaining = Math.min(240, Math.max(5, Math.round(o.minutes / 5) * 5));
+      if (!t.urgent && [1, 2, 3].includes(Number(o.priority))) t.prio = Number(o.priority);
+      ordered.push(t);
+    });
+    tasks = [...tasks.filter(t => t.done), ...ordered, ...byId.values()];
+  } else {
+    tasks = [...tasks.filter(t => t.done), ...und.sort((a, b) => (b.urgent - a.urgent) || (a.prio - b.prio))];
+  }
+  anchor = now(); render();
+  const lt = [...blocks].reverse().find(b => b.kind === 'task');
+  toast(plan && plan.note ? `✦ ${plan.note}` : `✦ Día armado${lt ? ' · terminas ~' + fmt(lt.end) : ''}`);
+}
+
+/* Estimación local rápida (al anotar) */
+function est(s) {
+  s = s.toLowerCase();
+  if (/llamar|responder|enviar|pagar|whatsapp/.test(s)) return 15;
+  if (/revisar|leer|aprobar|subir/.test(s)) return 30;
+  if (/arreglar|corregir|error|bug/.test(s)) return 60;
+  if (/diseñ|maqueta|program|crear|armar|desarroll|escribir/.test(s)) return 90;
+  return 30;
+}
+const estPrio = s => /error|cliente|pago|caíd|cobro|plazo|hoy|urgente/.test(s.toLowerCase()) ? 1 : 2;
+
+/* =================== hoja anotar / editar =================== */
+let sh = {mode: 'new', kind: 'task', id: null, prio: 2, left: 30, mdur: 30};
+
+function syncSheet() {
+  const isNew = sh.mode === 'new', isTask = sh.kind === 'task';
+  $('#shTitle').textContent = isNew ? 'Anotar' : (isTask ? 'Editar tarea' : 'Editar reunión');
+  $('#delBtn').classList.toggle('hide', isNew);
+  $('#kindSeg').classList.toggle('hide', !isNew);
+  $$('#kindSeg button').forEach(b => b.classList.toggle('on', b.dataset.k === sh.kind));
+  $('#fNew').classList.toggle('hide', !(isNew && isTask));
+  $('#fEdit').classList.toggle('hide', isNew || !isTask);
+  $('#fMeet').classList.toggle('hide', isTask);
+  $$('#prioSeg button').forEach(b => b.classList.toggle('on', +b.dataset.p === sh.prio));
+  $$('#durSeg button').forEach(b => b.classList.toggle('on', +b.dataset.d === sh.mdur));
+  $('#stepVal').textContent = dur(sh.left);
+  $('#txt').placeholder = isTask ? '¿Qué hay que hacer?' : '¿Con quién o de qué es?';
+  $('#saveBtn').textContent = isNew ? 'Agregar' : 'Guardar';
+  $('#saveBtn').style.setProperty('--c', isTask ? 'var(--media)' : 'var(--meet)');
+  updEst();
+}
+
+function showSheet(id) { closeAll(); $(id).classList.add('on'); $('#scrim').classList.add('on'); }
+function closeAll() { $$('.sheet').forEach(s => s.classList.remove('on')); $('#scrim').classList.remove('on'); $('#txt').blur(); }
+
+function openNew() {
+  sh = {mode: 'new', kind: 'task', id: null, prio: 2, left: 30, mdur: 30};
+  $('#txt').value = ''; $('#urg').checked = false;
+  $('#mTime').value = fmt(round5(addMin(now(), 30)));
+  syncSheet(); showSheet('#sheet');
+  setTimeout(() => $('#txt').focus(), 300);
+}
+
+function editTask(id) {
+  const t = tasks.find(x => x.id === id); if (!t) return;
+  const w = t === cur ? worked(t) : 0;
+  sh = {mode: 'edit', kind: 'task', id, prio: t.urgent ? 0 : t.prio, left: Math.max(5, Math.round(t.remaining - w)), mdur: 30};
+  $('#txt').value = t.title;
+  $('#leftLbl').textContent = w > 0 ? 'Tiempo que queda' : 'Tiempo';
+  syncSheet(); showSheet('#sheet');
+}
+
+function editMeet(id) {
+  const m = meetings.find(x => x.id === id); if (!m) return;
+  sh = {mode: 'edit', kind: 'meet', id, prio: 2, left: 30, mdur: Math.round(m.min)};
+  $('#txt').value = m.title; $('#mTime').value = fmt(m.start);
+  syncSheet(); showSheet('#sheet');
+}
+
+function shake(el) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); }
+
+function saveSheet() {
+  const txt = $('#txt').value.trim();
+  if (!txt) return shake($('#txt'));
+
+  if (sh.kind === 'meet') {
+    const tv = $('#mTime').value;
+    if (!tv) return shake($('#mTime'));
+    if (sh.mode === 'new') {
+      meetings.push({id: seq++, title: txt, start: at(tv), min: sh.mdur, done: false});
+      toast(`📅 Reunión a las ${tv} · el día se reacomoda`);
+    } else {
+      const m = meetings.find(x => x.id === sh.id);
+      m.title = txt; m.start = at(tv); m.min = sh.mdur; m.done = false;
+      toast('📅 Reunión actualizada');
+    }
+    closeAll(); render(); return;
+  }
+
+  if (sh.mode === 'new') {
+    const urgent = $('#urg').checked;
+    const t = T(txt, est(txt), urgent ? 1 : estPrio(txt), urgent);
+    if (urgent) {
+      pauseCur(); tasks.unshift(t); anchor = now();
+      closeAll(); render(); go('ahora');
+      toast('⚡ Urgente: entra ahora');
+    } else {
+      insertByPrio(t);
+      closeAll(); render();
+      toast(`✦ Agregada · ~${dur(t.min)} · ${labelOf(t)}`);
+    }
+    return;
+  }
+
+  const t = tasks.find(x => x.id === sh.id);
+  const w = t === cur ? worked(t) : 0;
+  const becameUrgent = sh.prio === 0 && !t.urgent;
+  const prioChanged = sh.prio !== (t.urgent ? 0 : t.prio);
+  t.title = txt;
+  t.remaining = Math.round(w) + sh.left;
+  t.urgent = sh.prio === 0;
+  t.prio = sh.prio === 0 ? 1 : sh.prio;
+  if (becameUrgent && t !== cur) {
+    pauseCur(); tasks.splice(tasks.indexOf(t), 1); tasks.unshift(t); anchor = now();
+  } else if (prioChanged && t !== cur) {
+    tasks.splice(tasks.indexOf(t), 1); insertByPrio(t);
+  }
+  closeAll(); render(); toast('Tarea actualizada');
+}
+
+function deleteSheet() {
+  if (sh.kind === 'meet') {
+    meetings = meetings.filter(m => m.id !== sh.id);
+    toast('Reunión eliminada');
+  } else {
+    const t = tasks.find(x => x.id === sh.id);
+    if (t === cur) anchor = now();
+    tasks = tasks.filter(x => x.id !== sh.id);
+    toast('Tarea eliminada');
+  }
+  closeAll(); render();
+}
+
+$$('#kindSeg button').forEach(b => b.onclick = () => { sh.kind = b.dataset.k; syncSheet(); });
+$$('#prioSeg button').forEach(b => b.onclick = () => { sh.prio = +b.dataset.p; syncSheet(); });
+$$('#durSeg button').forEach(b => b.onclick = () => { sh.mdur = +b.dataset.d; syncSheet(); });
+$('#minus').onclick = () => { sh.left = Math.max(5, sh.left - 15); syncSheet(); };
+$('#plus').onclick = () => { sh.left += 15; syncSheet(); };
+$('#addBtn').onclick = openNew;
+$('#scrim').onclick = closeAll;
+$('#saveBtn').onclick = saveSheet;
+$('#delBtn').onclick = deleteSheet;
+$('#txt').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveSheet(); } });
+
+function updEst() {
+  const s = $('#txt').value.trim(), u = $('#urg').checked;
+  $('#est').textContent = s ? `✦ Estimado ~${dur(est(s))} · ${u ? 'Urgente' : PRIO[estPrio(s)]}` : '✦ Se le pondrá tiempo y prioridad';
+}
+$('#txt').addEventListener('input', updEst);
+$('#urg').addEventListener('change', updEst);
+
+/* =================== ajustes y avisos =================== */
+function renderCfg() {
+  const btn = $('#pushBtn'), hint = $('#pushHint');
+  if (typeof Notification === 'undefined' || !isStandalone()) {
+    btn.disabled = true; btn.textContent = '🔔 Activar avisos';
+    hint.textContent = 'Para recibir avisos en iPhone: abre esta página en Safari → Compartir → "Agregar a inicio", y entra desde ese ícono.';
+    return;
+  }
+  btn.disabled = false;
+  if (Notification.permission === 'granted') { btn.textContent = '✓ Avisos activados · volver a registrar'; hint.textContent = 'Te avisaré 5 min antes de que termine una tarea, cuando termine, 10 min antes de cada reunión y a la hora de colación.'; }
+  else if (Notification.permission === 'denied') { btn.textContent = '🔔 Avisos bloqueados'; hint.textContent = 'Los bloqueaste. Actívalos en Ajustes del iPhone → Notificaciones → Secretaria.'; }
+  else { btn.textContent = '🔔 Activar avisos'; hint.textContent = 'Te pedirá permiso una sola vez.'; }
+}
+
+function openCfg() { renderCfg(); showSheet('#cfg'); }
+
+async function registerToken(silent) {
+  if (!(await isSupported())) { if (!silent) toast('Este navegador no soporta avisos'); return; }
+  const reg = await navigator.serviceWorker.register('firebase-messaging-sw.js');
+  await navigator.serviceWorker.ready;
+  const token = await getToken(getMessaging(fbApp), {vapidKey: CFG.vapidKey, serviceWorkerRegistration: reg});
+  if (token) await setDoc(doc(db, 'queues', UID), {tokens: arrayUnion(token)}, {merge: true});
+  return token;
+}
+
+async function enablePush() {
+  try {
+    if (typeof Notification === 'undefined') { toast('Abre la app desde el ícono de inicio'); return; }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { toast('No diste permiso de avisos'); renderCfg(); render(); return; }
+    await registerToken(false);
+    toast('🔔 Avisos activados');
+  } catch (e) { console.error(e); toast('Error al activar avisos: ' + (e.message || e)); }
+  renderCfg(); render();
+}
+
+async function listenForeground() {
+  try {
+    if (!(await isSupported())) return;
+    onMessage(getMessaging(fbApp), p => {
+      const n = p.notification || {};
+      toast(`${n.title || 'Aviso'} · ${n.body || ''}`);
+      navigator.vibrate && navigator.vibrate(150);
+    });
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') registerToken(true).catch(() => {});
+  } catch (e) {}
+}
+
+$('#pushBtn').onclick = enablePush;
+$('#logoutBtn').onclick = async () => { closeAll(); await signOut(auth); };
+
+/* =================== navegación y toast =================== */
+function go(v) {
+  $$('.tab').forEach(b => b.classList.toggle('active', b.dataset.v === v));
+  $$('.view').forEach(s => s.classList.toggle('active', s.id === 'v-' + v));
+  window.scrollTo({top: 0, behavior: 'smooth'});
+}
+$$('.tab').forEach(b => b.onclick = () => go(b.dataset.v));
+
+let tt;
+function toast(msg) {
+  const el = $('#toast'); el.textContent = msg; el.classList.add('on');
+  clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), 2600);
+}
+
+/* =================== inicio de sesión =================== */
+async function doLogin() {
+  const email = $('#lEmail').value.trim(), pass = $('#lPass').value;
+  $('#lErr').textContent = '';
+  if (!email || !pass) return shake($('#lBtn'));
+  $('#lBtn').disabled = true; $('#lBtn').textContent = 'Entrando…';
+  try { await signInWithEmailAndPassword(auth, email, pass); }
+  catch (e) { $('#lErr').textContent = 'Correo o contraseña incorrectos.'; console.warn(e); }
+  $('#lBtn').disabled = false; $('#lBtn').textContent = 'Entrar';
+}
+$('#lBtn').onclick = doLogin;
+$('#lPass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+
+function showApp(on) {
+  $('#login').classList.toggle('hide', on);
+  $('#appRoot').classList.toggle('hide', !on);
+  $('#tabbar').classList.toggle('hide', !on);
+  $('#splash').classList.add('hide');
+}
+
+onAuthStateChanged(auth, async user => {
+  if (!user) { UID = null; ready = false; resetState(); showApp(false); return; }
+  UID = user.uid; ready = false;
+  resetState(); loadLocal();
+  showApp(true); render();
+  await pullRemote(); ready = true; render();
+  listenForeground();
+});
+
+document.addEventListener('visibilitychange', async () => {
+  if (!document.hidden && UID) { await pullRemote(); render(); }
+});
+setInterval(render, 15000);
+
+/* Funciones usadas desde el HTML */
+Object.assign(window, {toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
+</script>
+</body>
+</html>
