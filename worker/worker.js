@@ -233,6 +233,8 @@ Cómo llenar la respuesta:
 - add_meetings: cosas con hora fija y otras personas (reunión, llamada agendada, visita). SIEMPRE con date (YYYY-MM-DD, usa la lista de próximos días) y time (HH:MM, 24 horas: "11 am" = "11:00", "3 pm" = "15:00"). minutes = duración ("de 11 a 13" = 120); si no la dice, 30. Si no dice el día: hoy si esa hora no ha pasado, si no mañana.
   Si se repite ("todos los lunes", "cada semana", "semanal") → UNA sola reunión con weekly = true y date = la próxima fecha en que ocurre. NUNCA crees una reunión por cada semana. Si ya existe en reuniones una con ese nombre, no la repitas.
 - Tarea que se repite ("cada semana reviso el log", "los jueves preparo el informe") → add_tasks con weekly = true. Si dice el día, date = la próxima fecha de ese día; si no, date = null. Una sola vez: la app la vuelve a crear sola cada semana al terminarla. Si ya existe una tarea semanal con ese nombre, no la repitas.
+- Rutina: tiempo que dedica VARIOS días a la semana, sin hora fija ("todos los días menos jueves y viernes dedico 1 hora a SEO", "de lunes a miércoles 30 min de correos") → add_routines con days (números: 1 lunes, 2 martes, 3 miércoles, 4 jueves, 5 viernes) y minutes. "Todos los días" = [1,2,3,4,5]. Si ya existe una rutina con ese nombre, usa update_routines. Es distinto de una tarea semanal (un solo día) y de una reunión (hora fija).
+- update_routines / delete_routines: cambios o borrado de rutinas existentes, con su id.
 - complete_tasks: ids de tareas que ya terminó ("ya terminé X", "listo lo de X").
 - update_tasks: cambios a tareas existentes, con id y solo los campos que cambian. "Pásalo para el lunes" → date. Para que vuelva a hoy: date null.
 - delete_tasks / delete_meetings: ids de lo que ya no va.
@@ -244,7 +246,7 @@ Cómo llenar la respuesta:
 - reply: confirma corto lo que hiciste. NUNCA vacío. No digas que agendaste algo si no lo pusiste en las listas.
 - Máximo 25 cambios por respuesta.
 Responde SOLO con JSON válido con esta forma (listas vacías si no hay nada):
-{"reply":"","add_tasks":[{"title":"","minutes":30,"priority":2,"urgent":false,"date":null,"weekly":false}],"add_meetings":[{"title":"","date":"YYYY-MM-DD","time":"HH:MM","minutes":30,"weekly":false}],"update_tasks":[{"id":1,"priority":1}],"complete_tasks":[1],"delete_tasks":[],"update_meetings":[{"id":1,"time":"HH:MM"}],"delete_meetings":[],"plan_day":false}`;
+{"reply":"","add_tasks":[{"title":"","minutes":30,"priority":2,"urgent":false,"date":null,"weekly":false}],"add_meetings":[{"title":"","date":"YYYY-MM-DD","time":"HH:MM","minutes":30,"weekly":false}],"update_tasks":[{"id":1,"priority":1}],"complete_tasks":[1],"delete_tasks":[],"update_meetings":[{"id":1,"time":"HH:MM"}],"delete_meetings":[],"add_routines":[{"title":"","minutes":60,"days":[1,2,3]}],"update_routines":[],"delete_routines":[],"plan_day":false}`;
 
 async function askAI(env, system, body, schema) {
   const text = env.GEMINI_API_KEY ? await askGemini(env, body, system, schema) : await askClaude(env, body, system);
@@ -291,9 +293,19 @@ const CHAT_SCHEMA = {
       minutes: {type: 'INTEGER'}, weekly: {type: 'BOOLEAN'},
     }, required: ['id']}},
     delete_meetings: {type: 'ARRAY', items: {type: 'INTEGER'}},
+    add_routines: {type: 'ARRAY', items: {type: 'OBJECT', properties: {
+      title: S_STR('Nombre de la rutina'),
+      minutes: S_INT('Minutos que dedica cada día'),
+      days: {type: 'ARRAY', items: {type: 'INTEGER'}, description: 'Días: 1 lunes, 2 martes, 3 miércoles, 4 jueves, 5 viernes'},
+      priority: S_INT('1 alta, 2 media, 3 baja'),
+    }, required: ['title', 'minutes', 'days']}},
+    update_routines: {type: 'ARRAY', items: {type: 'OBJECT', properties: {
+      id: {type: 'INTEGER'}, title: {type: 'STRING'}, minutes: {type: 'INTEGER'}, days: {type: 'ARRAY', items: {type: 'INTEGER'}}, priority: {type: 'INTEGER'},
+    }, required: ['id']}},
+    delete_routines: {type: 'ARRAY', items: {type: 'INTEGER'}},
     plan_day: {type: 'BOOLEAN'},
   },
-  required: ['reply', 'add_tasks', 'add_meetings', 'update_tasks', 'complete_tasks', 'delete_tasks', 'update_meetings', 'delete_meetings', 'plan_day'],
+  required: ['reply', 'add_tasks', 'add_meetings', 'update_tasks', 'complete_tasks', 'delete_tasks', 'update_meetings', 'delete_meetings', 'add_routines', 'update_routines', 'delete_routines', 'plan_day'],
 };
 
 /* Convierte la respuesta por listas al formato de acciones que usa la app */
@@ -308,6 +320,9 @@ function toActions(out) {
   L('delete_tasks').forEach(id => acts.push({type: 'delete_task', id}));
   L('update_meetings').forEach(x => acts.push({type: 'update_meeting', ...x}));
   L('delete_meetings').forEach(id => acts.push({type: 'delete_meeting', id}));
+  L('add_routines').forEach(x => acts.push({type: 'add_routine', ...x}));
+  L('update_routines').forEach(x => acts.push({type: 'update_routine', ...x}));
+  L('delete_routines').forEach(id => acts.push({type: 'delete_routine', id}));
   if (out.plan_day) acts.push({type: 'plan_day'});
   return acts;
 }
