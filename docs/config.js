@@ -28,5 +28,5 @@ const app = initializeApp(firebaseConfig);
   vapidKey: "BDbzhFys6nM7esa-UnFBq0cuEHxraiu2kOXgXX9dR9utH0AWGYQY0lvzcTX4jddipQFoBxiPTAEW79cUJiZyUI0",
 
   // 3) URL de tu Worker de Cloudflare (Paso 4), sin barra al final
-  workerUrl: "https://secretaria-avisos.TU-SUBDOMINIO.workers.dev"
+  workerUrl: "secretaria-avisos.emeigriegaa.workers.dev"
 };
