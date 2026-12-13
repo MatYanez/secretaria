@@ -236,6 +236,8 @@ Reglas:
 - "bórralo", "ya no va" → delete_task o delete_meeting.
 - "arma mi día", "ordéname el día", "qué hago primero" → plan_day.
 - Preguntas ("¿qué me queda hoy?", "¿a qué hora es la reunión?") → responde con los datos que tienes, sin acciones.
+- Saludos o conversación ("hola", "gracias", "¿cómo estás?") → responde cordial y corto, ofrece ayuda, sin acciones.
+- reply NUNCA puede ir vacío.
 - Usa solo ids que existan. Si no está claro a qué se refiere, pregúntalo en reply y no hagas esa acción.
 - En reply confirma corto lo que hiciste, sin repetir todo el detalle.
 Responde SOLO con JSON válido con esta forma:
@@ -250,8 +252,8 @@ Acciones posibles:
 {"type":"delete_meeting","id":1}
 {"type":"plan_day"}`;
 
-async function askAI(env, system, body) {
-  const text = env.GEMINI_API_KEY ? await askGemini(env, body, system) : await askClaude(env, body, system);
+async function askAI(env, system, body, schema) {
+  const text = env.GEMINI_API_KEY ? await askGemini(env, body, system, schema) : await askClaude(env, body, system);
   const m = text.match(/\{[\s\S]*\}/);
   if (!m) throw new Error('IA respondió sin JSON');
   return JSON.parse(m[0]);
@@ -263,12 +265,38 @@ async function aiPlan(env, body) {
   return plan;
 }
 
+const CHAT_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    reply: {type: 'STRING'},
+    actions: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          type: {type: 'STRING', enum: ['add_task', 'add_meeting', 'update_task', 'complete_task', 'delete_task', 'update_meeting', 'delete_meeting', 'plan_day']},
+          id: {type: 'INTEGER'},
+          title: {type: 'STRING'},
+          minutes: {type: 'INTEGER'},
+          priority: {type: 'INTEGER'},
+          urgent: {type: 'BOOLEAN'},
+          date: {type: 'STRING', nullable: true},
+          time: {type: 'STRING'},
+        },
+        required: ['type'],
+      },
+    },
+  },
+  required: ['reply', 'actions'],
+};
+
 async function aiChat(env, body) {
-  const out = await askAI(env, CHAT_SYSTEM, body);
-  return {reply: String(out.reply || ''), actions: Array.isArray(out.actions) ? out.actions : []};
+  const out = await askAI(env, CHAT_SYSTEM, body, CHAT_SCHEMA);
+  const reply = out.reply || out.respuesta || out.message || out.text || '';
+  return {reply: String(reply), actions: Array.isArray(out.actions) ? out.actions : []};
 }
 
-async function askGemini(env, body, system) {
+async function askGemini(env, body, system, schema) {
   const model = (env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
@@ -276,7 +304,7 @@ async function askGemini(env, body, system) {
     body: JSON.stringify({
       systemInstruction: {parts: [{text: system || SYSTEM}]},
       contents: [{role: 'user', parts: [{text: JSON.stringify(body)}]}],
-      generationConfig: {responseMimeType: 'application/json', temperature: 0.3},
+      generationConfig: schema ? {responseMimeType: 'application/json', responseSchema: schema, temperature: 0.3} : {responseMimeType: 'application/json', temperature: 0.3},
     }),
   });
   const j = await r.json();
