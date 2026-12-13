@@ -1147,11 +1147,41 @@ function timeFromText(text) {
   return m ? normTime(m[1]) : null;
 }
 
+/* Pistas sacadas de tus propias palabras: el día de la semana y el rango "de 11 a 13" */
+function dayFromText(text) {
+  if (!text) return null;
+  const t = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const names = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
+  const m = t.match(/\b(domingo|lunes|martes|miercoles|jueves|viernes|sabado)s?\b/);
+  if (!m) return null;
+  const wd = names.indexOf(m[1]);
+  const x = new Date(now()); x.setHours(12, 0, 0, 0);
+  for (let i = 0; i < 7; i++) { if (x.getDay() === wd) return isoDay(x); x.setDate(x.getDate() + 1); }
+  return null;
+}
+function rangeFromText(text) {
+  if (!text) return null;
+  const ap = '(a\\.?\\s?m\\.?|p\\.?\\s?m\\.?|hrs?)?';
+  const re = new RegExp('(?:de|desde)\\s+(?:las\\s+)?(\\d{1,2}(?::\\d{2})?\\s*' + ap + ')\\s*(?:a|hasta)\\s+(?:las\\s+)?(\\d{1,2}(?::\\d{2})?\\s*' + ap + ')', 'i');
+  const m = text.match(re);
+  if (!m) return null;
+  const a = normTime(m[1]), b = normTime(m[3]);
+  if (!a || !b) return null;
+  const toMin = x => +x.slice(0, 2) * 60 + +x.slice(3);
+  const d = toMin(b) - toMin(a);
+  return d > 0 ? {start: a, minutes: d} : null;
+}
+
 function applyActions(actions, userText) {
   const chips = [], N = now(), today = isoDay(N);
   let replan = false;
   const findT = id => tasks.find(t => t.id === Number(id) && !t.done);
   const findM = id => meetings.find(m => m.id === Number(id));
+  // Si el mensaje habla de una sola reunión, se usan tus palabras para corregir día, hora y duración
+  const meetActs = (Array.isArray(actions) ? actions : []).filter(a => a && (a.type === 'add_meeting' || a.type === 'update_meeting'));
+  const hintDay = meetActs.length === 1 ? dayFromText(userText) : null;
+  const hintRange = meetActs.length === 1 ? rangeFromText(userText) : null;
+  const sameWeekday = (d1, d2) => dateAt(d1, '12:00').getDay() === dateAt(d2, '12:00').getDay();
   (Array.isArray(actions) ? actions : []).forEach(a => {
     try {
       switch (a && a.type) {
@@ -1168,15 +1198,16 @@ function applyActions(actions, userText) {
         }
         case 'add_meeting': {
           const title = String(a.title || 'Reunión').trim().slice(0, 140);
-          const day = normDay(a.date) || today;
+          let day = normDay(a.date) || hintDay || today;
+          if (hintDay && !sameWeekday(day, hintDay)) day = hintDay;
           const dt = typeof a.date === 'string' && a.date.match(/\d{4}-\d{1,2}-\d{1,2}[ T](\d{1,2}:\d{2})/);
-          const time = normTime(a.time) || normTime(a.hora) || normTime(a.start) || normTime(a.start_time) || normTime(a.inicio) || (dt && normTime(dt[1])) || timeFromText(userText);
+          const time = (hintRange && hintRange.start) || normTime(a.time) || normTime(a.hora) || normTime(a.start) || normTime(a.start_time) || normTime(a.inicio) || (dt && normTime(dt[1])) || timeFromText(userText);
           if (!time) { chips.push(['warn', `⚠ No entendí la hora de "${title}" (llegó: ${esc(JSON.stringify(a.time ?? a.date ?? ''))})`]); break; }
           const st = dateAt(day, time);
           const weekly = !!a.weekly;
           const dup = meetings.find(m => m.title.toLowerCase() === title.toLowerCase() && (weekly ? m.weekly : (!m.weekly && m.start.getTime() === st.getTime())));
           if (dup) { chips.push(['meet', `📅 Ya estaba: ${dup.title} · ${dup.weekly ? weeklyLabel(dup) : fmtDay(isoDay(dup.start))} ${fmt(dup.start)}`]); break; }
-          meetings.push({id: seq++, title, start: st, min: clampMeet(a.minutes), done: false, weekly});
+          meetings.push({id: seq++, title, start: st, min: hintRange ? hintRange.minutes : clampMeet(a.minutes), done: false, weekly});
           chips.push(['meet', `📅 ${title} · ${weekly ? weeklyLabel({start: st}) : fmtDay(day)} ${fmt(st)}`]);
           break;
         }
@@ -1216,10 +1247,11 @@ function applyActions(actions, userText) {
         case 'update_meeting': {
           const m = findM(a.id); if (!m) break;
           if (a.title) m.title = String(a.title).trim().slice(0, 140);
-          const day = normDay(a.date) || isoDay(m.start);
-          const time = normTime(a.time) || fmt(m.start);
+          let day = normDay(a.date) || hintDay || isoDay(m.start);
+          if (hintDay && !sameWeekday(day, hintDay)) day = hintDay;
+          const time = (hintRange && hintRange.start) || normTime(a.time) || fmt(m.start);
           m.start = dateAt(day, time);
-          if (a.minutes) m.min = clampMeet(a.minutes);
+          if (hintRange) m.min = hintRange.minutes; else if (a.minutes) m.min = clampMeet(a.minutes);
           if (a.weekly !== undefined && a.weekly !== null) m.weekly = !!a.weekly;
           m.done = false;
           chips.push(['meet', `📅 ${m.title} · ${m.weekly ? weeklyLabel(m) : fmtDay(day)} ${fmt(m.start)}`]);
