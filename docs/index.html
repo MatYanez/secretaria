@@ -176,6 +176,29 @@ input[type=time]{color-scheme:dark;-webkit-appearance:none;appearance:none;width
 #splash{position:fixed;inset:0;display:grid;place-items:center;z-index:60;background:var(--bg)}
 #splash .logo{margin:0;animation:breathe 1.6s ease-in-out infinite}
 
+/* Chat */
+#chat{height:92dvh;max-height:92dvh;display:flex;flex-direction:column;overflow:hidden;padding-bottom:calc(env(safe-area-inset-bottom) + 12px)}
+.chat-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.chat-head h3{font-size:24px;font-weight:800}
+.linkbtn{background:none;border:0;color:var(--media);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+#msgs{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:10px;padding:8px 2px 12px}
+.msg{max-width:86%;padding:12px 15px;border-radius:22px;font-size:17px;line-height:1.38;white-space:pre-wrap;word-wrap:break-word;animation:pop .35s cubic-bezier(.2,.9,.3,1.2)}
+.msg.me{align-self:flex-end;background:linear-gradient(145deg,rgba(0,210,246,.34),rgba(0,210,246,.16));border:1px solid rgba(0,210,246,.45);border-bottom-right-radius:8px}
+.msg.ai{align-self:flex-start;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14);border-bottom-left-radius:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;white-space:normal}
+.chips span{font-size:13px;font-weight:700;padding:5px 10px;border-radius:999px;background:color-mix(in srgb,var(--c) 20%,transparent);color:var(--c);border:1px solid color-mix(in srgb,var(--c) 40%,transparent)}
+.msg.typing{display:flex;gap:5px;padding:16px 18px}
+.msg.typing i{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.65);animation:blink 1.2s infinite}
+.msg.typing i:nth-child(2){animation-delay:.2s}
+.msg.typing i:nth-child(3){animation-delay:.4s}
+@keyframes blink{50%{opacity:.2}}
+.composer{display:flex;gap:8px;align-items:flex-end;padding-top:8px}
+.composer textarea{min-height:52px;max-height:140px;height:52px;font-size:17px;padding:14px 16px;border-radius:26px;flex:1}
+.send{width:52px;height:52px;border-radius:50%;border:0;background:var(--media);color:#0b0b0d;font-size:24px;font-weight:800;cursor:pointer;flex:none;box-shadow:0 6px 20px rgba(0,210,246,.45),inset 0 1px 0 rgba(255,255,255,.6)}
+.send:disabled{opacity:.4}
+.chat-empty{color:var(--mut);font-size:16px;line-height:1.5;padding:10px 4px}
+.chat-empty b{color:#fff}
+
 #toast{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:50%;transform:translate(-50%,-160%);padding:14px 20px;border-radius:999px;font-size:16px;font-weight:700;z-index:70;transition:transform .45s cubic-bezier(.2,.9,.3,1);white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis;background:rgba(40,40,46,.7)}
 #toast.on{transform:translate(-50%,0)}
 </style>
@@ -247,6 +270,17 @@ input[type=time]{color-scheme:dark;-webkit-appearance:none;appearance:none;width
   <button class="btn primary" id="saveBtn">Agregar</button>
 </div>
 
+<!-- Hoja: chat -->
+<div id="chat" class="sheet glass">
+  <div class="grab"></div>
+  <div class="chat-head"><h3>Secretaria ✦</h3><button class="linkbtn" id="manualBtn">Agregar a mano</button></div>
+  <div id="msgs"></div>
+  <div class="composer">
+    <textarea id="cIn" rows="1" placeholder="Escríbeme o dicta con el 🎤"></textarea>
+    <button class="send" id="cSend" aria-label="Enviar">↑</button>
+  </div>
+</div>
+
 <!-- Hoja: ajustes -->
 <div id="cfg" class="sheet glass">
   <div class="grab"></div>
@@ -299,6 +333,11 @@ const labelOf = t => t.urgent ? 'Urgente' : PRIO[t.prio];
 const colorOf = t => t.urgent ? 'var(--urg)' : PCOL[t.prio];
 const hexOf = t => t.urgent ? HEX.urg : [HEX.urg, HEX.alta, HEX.media, HEX.baja][t.prio];
 const fecha = d => d.toLocaleDateString('es-CL', {weekday: 'long', day: 'numeric', month: 'long'});
+const isoDay = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const validDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+const validTime = s => typeof s === 'string' && /^\d{1,2}:\d{2}$/.test(s);
+function dateAt(day, hhmm) { const [y, mo, d] = day.split('-').map(Number); const [h, mi] = hhmm.split(':').map(Number); return new Date(y, mo - 1, d, h, mi, 0, 0); }
+const isDeferred = t => !!(t.after && t.after > isoDay(now()));
 const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
 /* =================== horario =================== */
@@ -400,7 +439,7 @@ function schedule() {
   const N = now(), hrs = workHours(N);
   blocks = []; tomorrow = []; curPlannedEnd = null; curPlannedMin = 0;
   const fx = fixedToday();
-  const queue = tasks.filter(t => !t.done);
+  const queue = tasks.filter(t => !t.done && !isDeferred(t));
   cur = queue[0] || null;
   if (!hrs) { tomorrow = queue; fx.forEach(m => blocks.push({kind: 'fx', m, start: m.start, end: mEnd(m)})); return; }
   const ws = at(hrs[0]), weReal = at(hrs[1]);
@@ -653,6 +692,25 @@ function renderDia() {
     });
   }
 
+  const later = tasks.filter(t => !t.done && isDeferred(t)).sort((a, b) => a.after < b.after ? -1 : 1);
+  if (later.length) {
+    h += `<p class="label">Más adelante</p>`;
+    later.forEach(t => {
+      h += `<div class="row"><time>${esc(fmtDay(t.after))}</time><div class="item glass" style="--c:${colorOf(t)}" onclick="editTask(${t.id})"><span class="dot"></span>
+        <div><h4>${esc(t.title)}</h4><p>${dur(t.remaining)} · ${labelOf(t)}</p></div></div></div>`;
+    });
+  }
+
+  const today = isoDay(N);
+  const upcoming = meetings.filter(m => !m.done && isoDay(m.start) > today).sort((a, b) => a.start - b.start);
+  if (upcoming.length) {
+    h += `<p class="label">Próximas reuniones</p>`;
+    upcoming.forEach(m => {
+      h += `<div class="row"><time>${fmt(m.start)}</time><div class="item glass" style="--c:var(--meet)" onclick="editMeet(${m.id})"><span class="dot"></span>
+        <div><h4>${esc(m.title)}</h4><p>${esc(fmtDay(isoDay(m.start)))} · ${dur(Math.round(m.min))}</p></div></div></div>`;
+    });
+  }
+
   if (doneLog.length) {
     h += `<p class="label">Hecho</p>`;
     doneLog.slice().reverse().forEach(d => {
@@ -710,11 +768,11 @@ function insertByPrio(t) {
 }
 
 /* "Armar mi día": usa la IA del Worker si está configurada; si no, ordena por prioridad */
-async function armar(btn) {
-  btn.classList.add('loading'); btn.textContent = '✦ Pensando…';
-  const und = tasks.filter(t => !t.done);
+async function armarCore() {
+  const und = tasks.filter(t => !t.done && !isDeferred(t));
+  const later = tasks.filter(t => !t.done && isDeferred(t));
   let plan = null;
-  if (CFG.workerUrl && !CFG.workerUrl.includes('TU-SUBDOMINIO') && und.length) {
+  if (aiReady() && und.length) {
     try {
       const N = now(), hrs = workHours(N);
       const body = {
@@ -728,6 +786,7 @@ async function armar(btn) {
     } catch (e) { console.warn('IA no disponible', e); }
   }
   pauseCur();
+  const done = tasks.filter(t => t.done);
   if (plan && Array.isArray(plan.order) && plan.order.length) {
     const byId = new Map(und.map(t => [t.id, t]));
     const ordered = [];
@@ -738,13 +797,19 @@ async function armar(btn) {
       if (!t.urgent && [1, 2, 3].includes(Number(o.priority))) t.prio = Number(o.priority);
       ordered.push(t);
     });
-    tasks = [...tasks.filter(t => t.done), ...ordered, ...byId.values()];
+    tasks = [...done, ...ordered, ...byId.values(), ...later];
   } else {
-    tasks = [...tasks.filter(t => t.done), ...und.sort((a, b) => (b.urgent - a.urgent) || (a.prio - b.prio))];
+    tasks = [...done, ...und.sort((a, b) => (b.urgent - a.urgent) || (a.prio - b.prio)), ...later];
   }
   anchor = now(); render();
+  return plan && plan.note ? plan.note : '';
+}
+
+async function armar(btn) {
+  btn.classList.add('loading'); btn.textContent = '✦ Pensando…';
+  const note = await armarCore();
   const lt = [...blocks].reverse().find(b => b.kind === 'task');
-  toast(plan && plan.note ? `✦ ${plan.note}` : `✦ Día armado${lt ? ' · terminas ~' + fmt(lt.end) : ''}`);
+  toast(note ? `✦ ${note}` : `✦ Día armado${lt ? ' · terminas ~' + fmt(lt.end) : ''}`);
 }
 
 /* Estimación local rápida (al anotar) */
@@ -875,7 +940,7 @@ $$('#prioSeg button').forEach(b => b.onclick = () => { sh.prio = +b.dataset.p; s
 $$('#durSeg button').forEach(b => b.onclick = () => { sh.mdur = +b.dataset.d; syncSheet(); });
 $('#minus').onclick = () => { sh.left = Math.max(5, sh.left - 15); syncSheet(); };
 $('#plus').onclick = () => { sh.left += 15; syncSheet(); };
-$('#addBtn').onclick = openNew;
+$('#addBtn').onclick = openChat;
 $('#scrim').onclick = closeAll;
 $('#saveBtn').onclick = saveSheet;
 $('#delBtn').onclick = deleteSheet;
@@ -887,6 +952,174 @@ function updEst() {
 }
 $('#txt').addEventListener('input', updEst);
 $('#urg').addEventListener('change', updEst);
+
+/* =================== chat =================== */
+const aiReady = () => !!(CFG.workerUrl && !CFG.workerUrl.includes('TU-SUBDOMINIO'));
+const CHAT_KEY = 'secretaria_chat_';
+const CHIPC = {task: 'var(--media)', urg: 'var(--urg)', meet: 'var(--meet)', done: 'var(--baja)', del: 'var(--urg)', edit: 'var(--alta)', plan: 'var(--lunch)'};
+let chatLog = [], chatBusy = false;
+
+function fmtDay(day) {
+  const N = now(), tm = new Date(N); tm.setDate(tm.getDate() + 1);
+  if (day === isoDay(N)) return 'hoy';
+  if (day === isoDay(tm)) return 'mañana';
+  const [y, mo, d] = day.split('-').map(Number);
+  return DAYS[new Date(y, mo - 1, d).getDay()].slice(0, 3) + ' ' + d;
+}
+const clampMin = m => { m = Number(m); return m > 0 ? Math.min(240, Math.max(5, Math.round(m / 5) * 5)) : 0; };
+const clampPrio = p => [1, 2, 3].includes(Number(p)) ? Number(p) : 2;
+const clampMeet = m => { m = Number(m); return m > 0 ? Math.min(480, Math.max(5, Math.round(m))) : 30; };
+
+function loadChat() { try { chatLog = JSON.parse(localStorage.getItem(CHAT_KEY + UID)) || []; } catch (e) { chatLog = []; } }
+function saveChat() { try { localStorage.setItem(CHAT_KEY + UID, JSON.stringify(chatLog.slice(-60))); } catch (e) {} }
+
+function renderChat(typing) {
+  let h = chatLog.length ? '' : `<p class="chat-empty">Cuéntame lo que tienes pendiente, como si le hablaras a una persona. Por ejemplo:<br><br><b>“Tengo que terminar la cotización UCT para el viernes, responder a proveedores y mañana a las 11 tengo reunión con SARAHI.”</b><br><br>También entiendo cosas como “ya terminé lo del checkout”, “la reunión se movió a las 4”, “arma mi día” o “¿qué me queda hoy?”.</p>`;
+  chatLog.forEach(m => {
+    const chips = m.chips && m.chips.length ? `<div class="chips">${m.chips.map(([k, t]) => `<span style="--c:${CHIPC[k] || 'var(--media)'}">${esc(t)}</span>`).join('')}</div>` : '';
+    h += `<div class="msg ${m.role}">${esc(m.text)}${chips}</div>`;
+  });
+  if (typing) h += `<div class="msg ai typing"><i></i><i></i><i></i></div>`;
+  const el = $('#msgs'); el.innerHTML = h; el.scrollTop = el.scrollHeight;
+}
+
+function openChat() { showSheet('#chat'); renderChat(); setTimeout(() => { const el = $('#msgs'); el.scrollTop = el.scrollHeight; }, 50); }
+
+function chatContext(text) {
+  const N = now(), hrs = workHours(N);
+  const dias = [];
+  for (let i = 0; i < 8; i++) { const d = new Date(N); d.setDate(d.getDate() + i); dias.push(`${isoDay(d)} ${DAYS[d.getDay()]}${workHours(d) ? '' : ' (no laboral)'}`); }
+  return {
+    mensaje: text,
+    historial: chatLog.slice(-9, -1).map(m => ({de: m.role === 'me' ? 'usuario' : 'secretaria', texto: m.text})),
+    ahora: `${isoDay(N)} ${fmt(N)} (${DAYS[N.getDay()]})`,
+    proximosDias: dias,
+    jornadaHoy: hrs ? `${hrs[0]}-${hrs[1]}` : 'hoy no es día laboral',
+    horario: 'lunes a jueves 09:00-18:30, viernes 09:00-16:20, colación 40 min desde las 13:30',
+    tareaActual: cur ? cur.id : null,
+    tareas: tasks.filter(t => !t.done).map(t => ({id: t.id, titulo: t.title, minutos: Math.max(5, Math.round(t.remaining - (t === cur ? worked(t) : 0))), prioridad: t.urgent ? 'urgente' : PRIO[t.prio].toLowerCase(), paraElDia: t.after || undefined})),
+    hechasHoy: doneLog.map(d => d.title),
+    reuniones: meetings.filter(m => !m.done && mEnd(m) > N).sort((a, b) => a.start - b.start).map(m => ({id: m.id, titulo: m.title, fecha: isoDay(m.start), inicio: fmt(m.start), fin: fmt(mEnd(m))}))
+  };
+}
+
+function applyActions(actions) {
+  const chips = [], N = now(), today = isoDay(N);
+  let replan = false;
+  const findT = id => tasks.find(t => t.id === Number(id) && !t.done);
+  const findM = id => meetings.find(m => m.id === Number(id));
+  (Array.isArray(actions) ? actions : []).forEach(a => {
+    try {
+      switch (a && a.type) {
+        case 'add_task': {
+          const title = String(a.title || '').trim().slice(0, 140); if (!title) break;
+          const t = T(title, clampMin(a.minutes) || est(title), clampPrio(a.priority), !!a.urgent);
+          if (validDay(a.date) && a.date > today) t.after = a.date;
+          if (t.urgent && !t.after) { pauseCur(); tasks.unshift(t); anchor = now(); }
+          else insertByPrio(t);
+          schedule();
+          chips.push([t.urgent ? 'urg' : 'task', (t.urgent ? '⚡ ' : '＋ ') + t.title + (t.after ? ' · ' + fmtDay(t.after) : '')]);
+          break;
+        }
+        case 'add_meeting': {
+          const title = String(a.title || 'Reunión').trim().slice(0, 140);
+          const day = validDay(a.date) ? a.date : today;
+          if (!validTime(a.time)) break;
+          const st = dateAt(day, a.time);
+          meetings.push({id: seq++, title, start: st, min: clampMeet(a.minutes), done: false});
+          chips.push(['meet', `📅 ${title} · ${fmtDay(day)} ${fmt(st)}`]);
+          break;
+        }
+        case 'update_task': {
+          const t = findT(a.id); if (!t) break;
+          if (a.title) t.title = String(a.title).trim().slice(0, 140);
+          if (a.minutes) { const w = t === cur ? worked(t) : 0; t.remaining = Math.round(w) + clampMin(a.minutes); }
+          if (a.priority) t.prio = clampPrio(a.priority);
+          if (a.urgent !== undefined && a.urgent !== null) {
+            const was = t.urgent; t.urgent = !!a.urgent;
+            if (t.urgent && !was && t !== cur && !isDeferred(t)) { pauseCur(); tasks.splice(tasks.indexOf(t), 1); tasks.unshift(t); anchor = now(); }
+          }
+          if (a.date !== undefined) {
+            if (t === cur && validDay(a.date) && a.date > today) { pauseCur(); anchor = now(); }
+            t.after = validDay(a.date) && a.date > today ? a.date : null;
+          }
+          schedule();
+          chips.push(['edit', '✎ ' + t.title + (t.after ? ' · ' + fmtDay(t.after) : '')]);
+          break;
+        }
+        case 'complete_task': {
+          const t = findT(a.id); if (!t) break;
+          doneLog.push({title: t.title, end: N, min: Math.round(t === cur ? worked(t) : 0)});
+          if (t === cur) anchor = N;
+          t.done = true; schedule();
+          chips.push(['done', '✓ ' + t.title]);
+          break;
+        }
+        case 'delete_task': {
+          const t = findT(a.id); if (!t) break;
+          if (t === cur) anchor = N;
+          tasks = tasks.filter(x => x !== t); schedule();
+          chips.push(['del', '🗑 ' + t.title]);
+          break;
+        }
+        case 'update_meeting': {
+          const m = findM(a.id); if (!m) break;
+          if (a.title) m.title = String(a.title).trim().slice(0, 140);
+          const day = validDay(a.date) ? a.date : isoDay(m.start);
+          const time = validTime(a.time) ? a.time : fmt(m.start);
+          m.start = dateAt(day, time);
+          if (a.minutes) m.min = clampMeet(a.minutes);
+          m.done = false;
+          chips.push(['meet', `📅 ${m.title} · ${fmtDay(day)} ${fmt(m.start)}`]);
+          break;
+        }
+        case 'delete_meeting': {
+          const m = findM(a.id); if (!m) break;
+          meetings = meetings.filter(x => x !== m);
+          chips.push(['del', '🗑 ' + m.title]);
+          break;
+        }
+        case 'plan_day': replan = true; break;
+      }
+    } catch (e) { console.warn('acción', a, e); }
+  });
+  return {chips, replan};
+}
+
+function autosize() { const el = $('#cIn'); el.style.height = '52px'; el.style.height = Math.min(140, el.scrollHeight) + 'px'; }
+
+async function sendChat() {
+  const text = $('#cIn').value.trim();
+  if (!text || chatBusy) return;
+  $('#cIn').value = ''; autosize();
+  chatLog.push({role: 'me', text});
+  chatBusy = true; $('#cSend').disabled = true; renderChat(true);
+  let reply = '', chips = [];
+  try {
+    if (!aiReady()) throw new Error('falta configurar workerUrl');
+    const tok = await auth.currentUser.getIdToken();
+    const r = await fetch(CFG.workerUrl + '/chat', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + tok}, body: JSON.stringify(chatContext(text))});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('error ' + r.status));
+    const res = applyActions(j.actions);
+    chips = res.chips;
+    render();
+    if (res.replan) { const note = await armarCore(); chips.push(['plan', note ? '✦ ' + note : '✦ Día armado']); }
+    reply = String(j.reply || '').trim() || (chips.length ? 'Listo ✦' : 'No te entendí bien, ¿me lo dices de otra forma?');
+  } catch (e) {
+    console.warn(e);
+    reply = 'No pude conectarme con la IA (' + (e.message || e) + '). Mientras tanto puedes usar "Agregar a mano".';
+  }
+  chatLog.push({role: 'ai', text: reply, chips});
+  saveChat();
+  chatBusy = false; $('#cSend').disabled = false;
+  renderChat();
+}
+
+$('#cSend').onclick = sendChat;
+$('#cIn').addEventListener('input', autosize);
+$('#cIn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); sendChat(); } });
+$('#manualBtn').onclick = openNew;
 
 /* =================== ajustes y avisos =================== */
 function renderCfg() {
@@ -976,7 +1209,7 @@ function showApp(on) {
 onAuthStateChanged(auth, async user => {
   if (!user) { UID = null; ready = false; resetState(); showApp(false); return; }
   UID = user.uid; ready = false;
-  resetState(); loadLocal();
+  resetState(); loadLocal(); loadChat();
   showApp(true); render();
   await pullRemote(); ready = true; render();
   listenForeground();
