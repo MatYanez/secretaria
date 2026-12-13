@@ -263,7 +263,11 @@ input[type=time]{color-scheme:dark;-webkit-appearance:none;appearance:none;width
     <input type="time" id="mTime">
     <p class="flabel">Duración</p>
     <div class="seg color" id="durSeg" style="--c:var(--meet)">
-      <button data-d="15">15</button><button data-d="30">30</button><button data-d="45">45</button><button data-d="60">1 h</button><button data-d="90">1,5 h</button>
+      <button data-d="15">15</button><button data-d="30">30</button><button data-d="45">45</button><button data-d="60">1 h</button><button data-d="90">1,5 h</button><button data-d="120">2 h</button>
+    </div>
+    <div class="toggle-row">
+      <div><b>Repetir cada semana</b><small>Mismo día y hora, todas las semanas</small></div>
+      <label class="sw"><input type="checkbox" id="mWeekly"><span></span></label>
     </div>
   </div>
 
@@ -374,7 +378,7 @@ function applyState(d) {
     const N = now();
     tasks = tasks.filter(t => !t.done).map(t => t.urgent ? t : {...t, prio: Math.max(1, t.prio - 1)});
     doneLog = []; lunchAt = null; lunchCut = null; anchor = N;
-    meetings = meetings.filter(m => mEnd(m) > N);
+    meetings = meetings.filter(m => m.weekly || mEnd(m) > N);
   }
 }
 
@@ -428,7 +432,22 @@ function lunchObj() {
   if (lunchCut && lunchCut > lunchAt && lunchCut < mEnd(m)) { m.min = Math.max(1, (lunchCut - lunchAt) / 60000); m.done = true; }
   return m;
 }
-const fixedToday = () => [...meetings, lunchObj()].filter(m => m).filter(m => dayKey(m.start) === dayKey(now())).sort((a, b) => a.start - b.start);
+/* Una reunión semanal se guarda una vez y genera una "ocurrencia" cada semana */
+function meetingOn(m, day) {
+  if (!m.weekly) return isoDay(m.start) === day ? m : null;
+  const [y, mo, d] = day.split('-').map(Number);
+  if (new Date(y, mo - 1, d).getDay() !== m.start.getDay() || day < isoDay(m.start)) return null;
+  const cut = (m.cuts || {})[day];
+  return {id: m.id, title: m.title, start: dateAt(day, fmt(m.start)), min: cut || m.min, done: !!cut, weekly: true};
+}
+function nextOccurrence(m, afterDay) {
+  if (!m.weekly) return isoDay(m.start) > afterDay && !m.done ? m : null;
+  const [y, mo, d] = afterDay.split('-').map(Number);
+  for (let i = 1; i <= 7; i++) { const x = new Date(y, mo - 1, d + i); const o = meetingOn(m, isoDay(x)); if (o) return o; }
+  return null;
+}
+const weeklyLabel = m => 'cada ' + DAYS[m.start.getDay()];
+const fixedToday = () => [...meetings.map(m => meetingOn(m, isoDay(now()))), lunchObj()].filter(m => m).sort((a, b) => a.start - b.start);
 const activeMeeting = N => fixedToday().find(m => !m.done && m.start <= N && N < mEnd(m));
 const nextMeeting = N => fixedToday().filter(m => !m.done && m.type !== 'lunch' && m.start > N)[0];
 const fxColor = m => m.type === 'lunch' ? 'var(--lunch)' : 'var(--meet)';
@@ -503,11 +522,13 @@ function buildQueue() {
     if (curPlannedMin >= 10) add(`t${cur.id}-5-${e}`, e - 5 * 60000, 'Quedan 5 min', `${cur.title} termina a las ${fmt(curPlannedEnd)}.${nextTxt}`);
     add(`t${cur.id}-0-${e}`, e, '¿Terminaste?', `Se acabó el tiempo de ${cur.title}. Toca para marcar Listo o sumar 15 min.`);
   }
-  meetings.filter(m => !m.done).forEach(m => {
+  const tmw = new Date(now()); tmw.setDate(tmw.getDate() + 1);
+  [isoDay(now()), isoDay(tmw)].forEach(day => meetings.forEach(mm => {
+    const m = meetingOn(mm, day); if (!m || m.done) return;
     const s = m.start.getTime();
     add(`m${m.id}-10-${s}`, s - 10 * 60000, 'Reunión en 10 min', `${m.title} · ${fmt(m.start)} a ${fmt(mEnd(m))}. Ve cerrando lo que estás haciendo.`);
     add(`m${m.id}-0-${s}`, s, 'Empieza tu reunión', `${m.title} comienza ahora.`);
-  });
+  }));
   const hrs = workHours(now());
   if (hrs && !lunchToday()) add(`l-${dayKey(now())}`, at(LUNCH_FROM).getTime(), 'Hora de colación', `Cuando quieras, toma tus ${LUNCH} min desde la app.`);
   const lo = lunchObj();
@@ -702,12 +723,12 @@ function renderDia() {
   }
 
   const today = isoDay(N);
-  const upcoming = meetings.filter(m => !m.done && isoDay(m.start) > today).sort((a, b) => a.start - b.start);
+  const upcoming = meetings.map(m => nextOccurrence(m, today)).filter(m => m).sort((a, b) => a.start - b.start);
   if (upcoming.length) {
     h += `<p class="label">Próximas reuniones</p>`;
     upcoming.forEach(m => {
       h += `<div class="row"><time>${fmt(m.start)}</time><div class="item glass" style="--c:var(--meet)" onclick="editMeet(${m.id})"><span class="dot"></span>
-        <div><h4>${esc(m.title)}</h4><p>${esc(fmtDay(isoDay(m.start)))} · ${dur(Math.round(m.min))}</p></div></div></div>`;
+        <div><h4>${esc(m.title)}</h4><p>${esc(fmtDay(isoDay(m.start)))} · ${dur(Math.round(m.min))}${m.weekly ? ' · ' + weeklyLabel(m) : ''}</p></div></div></div>`;
     });
   }
 
@@ -745,8 +766,11 @@ function plus15() {
 function endFixed(id) {
   const N = now();
   if (id === 'lunch') { lunchCut = N; render(); toast(cur ? `Volviendo a: ${cur.title}` : 'Colación terminada'); return; }
-  const m = meetings.find(x => x.id == id);
-  m.min = Math.max(1, (N - m.start) / 60000); m.done = true;
+  const m = meetings.find(x => x.id == id); if (!m) return;
+  if (m.weekly) {
+    const inst = meetingOn(m, isoDay(N));
+    if (inst) m.cuts = {...(m.cuts || {}), [isoDay(N)]: Math.max(1, (N - inst.start) / 60000)};
+  } else { m.min = Math.max(1, (N - m.start) / 60000); m.done = true; }
   render(); toast(cur ? `Volviendo a: ${cur.title}` : 'Reunión terminada');
 }
 
@@ -850,7 +874,7 @@ function closeAll() { $$('.sheet').forEach(s => s.classList.remove('on')); $('#s
 function openNew() {
   sh = {mode: 'new', kind: 'task', id: null, prio: 2, left: 30, mdur: 30};
   $('#txt').value = ''; $('#urg').checked = false;
-  $('#mTime').value = fmt(round5(addMin(now(), 30)));
+  $('#mTime').value = fmt(round5(addMin(now(), 30))); $('#mWeekly').checked = false;
   syncSheet(); showSheet('#sheet');
   setTimeout(() => $('#txt').focus(), 300);
 }
@@ -867,7 +891,7 @@ function editTask(id) {
 function editMeet(id) {
   const m = meetings.find(x => x.id === id); if (!m) return;
   sh = {mode: 'edit', kind: 'meet', id, prio: 2, left: 30, mdur: Math.round(m.min)};
-  $('#txt').value = m.title; $('#mTime').value = fmt(m.start);
+  $('#txt').value = m.title; $('#mTime').value = fmt(m.start); $('#mWeekly').checked = !!m.weekly;
   syncSheet(); showSheet('#sheet');
 }
 
@@ -881,11 +905,12 @@ function saveSheet() {
     const tv = $('#mTime').value;
     if (!tv) return shake($('#mTime'));
     if (sh.mode === 'new') {
-      meetings.push({id: seq++, title: txt, start: at(tv), min: sh.mdur, done: false});
-      toast(`📅 Reunión a las ${tv} · el día se reacomoda`);
+      const weekly = $('#mWeekly').checked;
+      meetings.push({id: seq++, title: txt, start: at(tv), min: sh.mdur, done: false, weekly});
+      toast(weekly ? `📅 Reunión cada ${DAYS[now().getDay()]} a las ${tv}` : `📅 Reunión a las ${tv} · el día se reacomoda`);
     } else {
       const m = meetings.find(x => x.id === sh.id);
-      m.title = txt; m.start = at(tv); m.min = sh.mdur; m.done = false;
+      m.title = txt; m.start = dateAt(isoDay(m.start), tv); m.min = sh.mdur; m.done = false; m.weekly = $('#mWeekly').checked;
       toast('📅 Reunión actualizada');
     }
     closeAll(); render(); return;
@@ -999,7 +1024,9 @@ function chatContext(text) {
     tareaActual: cur ? cur.id : null,
     tareas: tasks.filter(t => !t.done).map(t => ({id: t.id, titulo: t.title, minutos: Math.max(5, Math.round(t.remaining - (t === cur ? worked(t) : 0))), prioridad: t.urgent ? 'urgente' : PRIO[t.prio].toLowerCase(), paraElDia: t.after || undefined})),
     hechasHoy: doneLog.map(d => d.title),
-    reuniones: meetings.filter(m => !m.done && mEnd(m) > N).sort((a, b) => a.start - b.start).map(m => ({id: m.id, titulo: m.title, fecha: isoDay(m.start), inicio: fmt(m.start), fin: fmt(mEnd(m))}))
+    reuniones: meetings.filter(m => m.weekly || (!m.done && mEnd(m) > N)).sort((a, b) => a.start - b.start).map(m => m.weekly
+      ? {id: m.id, titulo: m.title, semanal: weeklyLabel(m), inicio: fmt(m.start), fin: fmt(mEnd(m))}
+      : {id: m.id, titulo: m.title, fecha: isoDay(m.start), inicio: fmt(m.start), fin: fmt(mEnd(m))})
   };
 }
 
@@ -1026,8 +1053,10 @@ function applyActions(actions) {
           const day = validDay(a.date) ? a.date : today;
           if (!validTime(a.time)) break;
           const st = dateAt(day, a.time);
-          meetings.push({id: seq++, title, start: st, min: clampMeet(a.minutes), done: false});
-          chips.push(['meet', `📅 ${title} · ${fmtDay(day)} ${fmt(st)}`]);
+          const weekly = !!a.weekly;
+          if (weekly && meetings.some(m => m.weekly && m.title.toLowerCase() === title.toLowerCase())) break; // evita duplicados
+          meetings.push({id: seq++, title, start: st, min: clampMeet(a.minutes), done: false, weekly});
+          chips.push(['meet', `📅 ${title} · ${weekly ? weeklyLabel({start: st}) : fmtDay(day)} ${fmt(st)}`]);
           break;
         }
         case 'update_task': {
@@ -1069,8 +1098,9 @@ function applyActions(actions) {
           const time = validTime(a.time) ? a.time : fmt(m.start);
           m.start = dateAt(day, time);
           if (a.minutes) m.min = clampMeet(a.minutes);
+          if (a.weekly !== undefined && a.weekly !== null) m.weekly = !!a.weekly;
           m.done = false;
-          chips.push(['meet', `📅 ${m.title} · ${fmtDay(day)} ${fmt(m.start)}`]);
+          chips.push(['meet', `📅 ${m.title} · ${m.weekly ? weeklyLabel(m) : fmtDay(day)} ${fmt(m.start)}`]);
           break;
         }
         case 'delete_meeting': {
@@ -1098,10 +1128,15 @@ async function sendChat() {
   try {
     if (!aiReady()) throw new Error('falta configurar workerUrl');
     const tok = await auth.currentUser.getIdToken();
-    const r = await fetch(CFG.workerUrl + '/chat', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + tok}, body: JSON.stringify(chatContext(text))});
-    const j = await r.json().catch(() => ({}));
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 45000);
+    let r;
+    try { r = await fetch(CFG.workerUrl + '/chat', {method: 'POST', signal: ctl.signal, headers: {'content-type': 'application/json', authorization: 'Bearer ' + tok}, body: JSON.stringify(chatContext(text))}); }
+    catch (e) { throw new Error(e.name === 'AbortError' ? 'la IA se demoró demasiado, intenta de nuevo' : (e.message || e)); }
+    finally { clearTimeout(timer); }
+    const raw = await r.text();
+    let j; try { j = JSON.parse(raw); } catch (e) { throw new Error('el Worker no respondió como chat; revisa que tenga la última versión'); }
     if (!r.ok) throw new Error(j.error || ('error ' + r.status));
-    const res = applyActions(j.actions);
+    const res = applyActions((j.actions || []).slice(0, 40));
     chips = res.chips;
     render();
     if (res.replan) { const note = await armarCore(); chips.push(['plan', note ? '✦ ' + note : '✦ Día armado']); }
