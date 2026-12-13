@@ -112,6 +112,13 @@ h1{font-size:44px;font-weight:800;letter-spacing:-.03em;margin:2px 0 22px}
 .item.ghost{border-style:dashed;background:rgba(255,255,255,.03);cursor:default;box-shadow:none}
 .tag-now{margin-left:auto;font-size:11px;font-weight:800;letter-spacing:.06em;color:#0b0b0d;background:var(--c);padding:4px 9px;border-radius:99px;flex:none}
 
+/* Días de rutina */
+.dayseg{display:flex;gap:6px}
+.dayseg button{flex:1;height:48px;border-radius:16px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.07);color:var(--mut);font:inherit;font-size:16px;font-weight:800;cursor:pointer;transition:.2s}
+.dayseg button.on{background:var(--baja);border-color:var(--baja);color:#0b0b0d;box-shadow:0 4px 16px rgba(50,215,75,.4)}
+.rlist{display:grid;gap:8px;margin-top:4px}
+.rlist .item{padding:13px 15px}
+
 /* Semana */
 .week{display:flex;gap:7px;margin:0 0 20px}
 .dchip{flex:1;border-radius:20px;padding:10px 0 9px;display:flex;flex-direction:column;align-items:center;gap:3px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#fff;font:inherit;cursor:pointer;transition:.2s}
@@ -247,7 +254,7 @@ input[type=time],input[type=date]{color-scheme:dark;-webkit-appearance:none;appe
 <div id="sheet" class="sheet glass">
   <div class="grab"></div>
   <div class="sheet-head"><h3 id="shTitle">Anotar</h3><button class="del hide" id="delBtn">Eliminar</button></div>
-  <div class="seg" id="kindSeg"><button data-k="task" class="on">Tarea</button><button data-k="meet">Reunión</button></div>
+  <div class="seg" id="kindSeg"><button data-k="task" class="on">Tarea</button><button data-k="meet">Reunión</button><button data-k="routine">Rutina</button></div>
   <textarea id="txt" placeholder="¿Qué hay que hacer?"></textarea>
 
   <div id="fNew">
@@ -289,6 +296,14 @@ input[type=time],input[type=date]{color-scheme:dark;-webkit-appearance:none;appe
     </div>
   </div>
 
+  <div id="fRoutine" class="hide">
+    <p class="flabel">Tiempo cada día</p>
+    <div class="stepper"><button id="rMinus">−</button><b id="rVal">1 h</b><button id="rPlus">+</button></div>
+    <p class="flabel">Días</p>
+    <div class="dayseg" id="rDays"><button data-w="1">L</button><button data-w="2">M</button><button data-w="3">X</button><button data-w="4">J</button><button data-w="5">V</button></div>
+    <p class="hint">Sin hora fija: se acomoda donde calce en cada uno de esos días.</p>
+  </div>
+
   <button class="btn primary" id="saveBtn">Agregar</button>
 </div>
 
@@ -312,6 +327,9 @@ input[type=time],input[type=date]{color-scheme:dark;-webkit-appearance:none;appe
     <div>Viernes<span>09:00 – 16:20</span></div>
     <div>Colación<span>40 min, cuando quieras</span></div>
   </div>
+  <p class="flabel">Rutinas</p>
+  <div class="rlist" id="rList"></div>
+  <button class="wide" id="addRoutineBtn">＋ Nueva rutina</button>
   <p class="flabel">Avisos</p>
   <button class="wide cyan" id="pushBtn">🔔 Activar avisos</button>
   <p class="hint" id="pushHint"></p>
@@ -351,7 +369,7 @@ const at = hhmm => { const [h, m] = hhmm.split(':').map(Number); const d = now()
 const PRIO = ['Urgente', 'Alta', 'Media', 'Baja'];
 const PCOL = ['var(--urg)', 'var(--alta)', 'var(--media)', 'var(--baja)'];
 const HEX = {urg: '#FF375F', alta: '#FF9F0A', media: '#00D2F6', baja: '#32D74B', meet: '#BF5AF2', lunch: '#FFD60A'};
-const labelOf = t => (t.urgent ? 'Urgente' : PRIO[t.prio]) + (t.repeat === 'weekly' ? ' · ↻ ' + repeatDay(t) : '');
+const labelOf = t => { const r = routineOf(t); return r ? 'Rutina · ' + daysLabel(r.days) : (t.urgent ? 'Urgente' : PRIO[t.prio]) + (t.repeat === 'weekly' ? ' · ↻ ' + repeatDay(t) : ''); };
 const repeatDay = t => { const [y, mo, d] = (t.occ || isoDay(now())).split('-').map(Number); return 'cada ' + DAYS[new Date(y, mo - 1, d).getDay()]; };
 const colorOf = t => t.urgent ? 'var(--urg)' : PCOL[t.prio];
 const hexOf = t => t.urgent ? HEX.urg : [HEX.urg, HEX.alta, HEX.media, HEX.baja][t.prio];
@@ -390,17 +408,17 @@ function nextWorkday(N) {
 
 /* =================== estado =================== */
 const KEY = 'secretaria_v1_';
-let tasks = [], meetings = [], doneLog = [], anchor = now(), seq = 1, lunchAt = null, lunchCut = null;
+let routines = [], tasks = [], meetings = [], doneLog = [], anchor = now(), seq = 1, lunchAt = null, lunchCut = null;
 let blocks = [], tomorrow = [], leftover = new Map(), selDay = null, cur = null, curPlannedEnd = null, curPlannedMin = 0, lastKey = '';
 let updatedAt = 0, lastSaved = '', saveTimer = null, lastQueue = '', ready = false;
 const T = (title, min, prio, urgent = false) => ({id: seq++, title, min, remaining: min, prio, urgent, done: false});
 
 function serialize() {
-  return {day0: startOfDay(now()), tasks, meetings, doneLog, anchor, seq, lunchAt, lunchCut};
+  return {day0: startOfDay(now()), tasks, meetings, routines, doneLog, anchor, seq, lunchAt, lunchCut};
 }
 
 function applyState(d) {
-  seq = d.seq || 1; tasks = d.tasks || [];
+  seq = d.seq || 1; tasks = d.tasks || []; routines = d.routines || [];
   meetings = (d.meetings || []).map(m => ({...m, start: new Date(m.start)}));
   doneLog = (d.doneLog || []).map(x => ({...x, end: new Date(x.end)}));
   anchor = new Date(Math.min(new Date(d.anchor || now()), now()));
@@ -409,14 +427,15 @@ function applyState(d) {
   if ((d.day0 || 0) < startOfDay(now())) {
     // Día nuevo: lo pendiente sube de prioridad y se limpia lo hecho
     const N = now();
-    tasks = tasks.filter(t => !t.done).map(t => t.urgent ? t : {...t, prio: Math.max(1, t.prio - 1)});
+    // las rutinas de días anteriores no se acumulan: cada día trae la suya
+    tasks = tasks.filter(t => !t.done && !t.routine).map(t => t.urgent ? t : {...t, prio: Math.max(1, t.prio - 1)});
     doneLog = []; lunchAt = null; lunchCut = null; anchor = N;
     meetings = meetings.filter(m => m.weekly || mEnd(m) > N);
   }
 }
 
 function resetState() {
-  tasks = []; meetings = []; doneLog = []; anchor = now(); seq = 1; lunchAt = null; lunchCut = null;
+  routines = []; tasks = []; meetings = []; doneLog = []; anchor = now(); seq = 1; lunchAt = null; lunchCut = null;
   updatedAt = 0; lastSaved = ''; lastQueue = '';
 }
 
@@ -486,11 +505,35 @@ const nextMeeting = N => fixedToday().filter(m => !m.done && m.type !== 'lunch' 
 const fxColor = m => m.type === 'lunch' ? 'var(--lunch)' : 'var(--meet)';
 const fxLabel = m => m.type === 'lunch' ? 'Colación' : 'Reunión';
 
+/* =================== rutinas =================== */
+const DSHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+function daysLabel(days) {
+  const d = [...days].sort((a, b) => a - b);
+  if (d.length >= 3 && d.every((x, i) => i === 0 || x === d[i - 1] + 1)) return `${DSHORT[d[0]]} a ${DSHORT[d[d.length - 1]]}`;
+  return d.map(x => DSHORT[x]).join(', ');
+}
+const routineOf = t => t && t.routine ? routines.find(r => r.id === t.routine) : null;
+function ensureRoutines() {
+  const N = now(), today = isoDay(N), wd = N.getDay();
+  if (!workHours(N)) return;
+  routines.forEach(r => {
+    if (!r.days.includes(wd) || (r.skip || []).includes(today)) return;
+    if (tasks.some(t => t.routine === r.id && t.occ === today)) return;
+    const t = T(r.title, r.minutes, r.prio || 2);
+    t.routine = r.id; t.occ = today;
+    // tiempo reservado: va después de lo urgente (y de la tarea en curso), antes del resto
+    const und = tasks.filter(x => !x.done && !isDeferred(x));
+    const after = und.find((x, i) => !x.urgent && !(i === 0 && x === cur));
+    if (after) tasks.splice(tasks.indexOf(after), 0, t); else tasks.push(t);
+  });
+}
+
 /* =================== planificador =================== */
 function schedule() {
   const N = now(), hrs = workHours(N);
   blocks = []; tomorrow = []; leftover = new Map(); curPlannedEnd = null; curPlannedMin = 0;
   const fx = fixedToday();
+  ensureRoutines();
   const queue = tasks.filter(t => !t.done && !isDeferred(t));
   cur = queue[0] || null;
   if (!hrs) { tomorrow = queue; queue.forEach(t => leftover.set(t, t.remaining)); fx.forEach(m => blocks.push({kind: 'fx', m, start: m.start, end: mEnd(m)})); return; }
@@ -548,7 +591,7 @@ const dayDate = day => { const [y, mo, d] = day.split('-').map(Number); return n
 
 function projectWeek() {
   const days = stripDays(), today = isoDay(now()), byDay = {};
-  let carry = tasks.filter(t => leftover.has(t)).map(t => ({task: t, rem: leftover.get(t)}));
+  let carry = tasks.filter(t => leftover.has(t) && !t.routine).map(t => ({task: t, rem: leftover.get(t)}));
   const added = new Set();
   for (const day of days) {
     if (day === today) continue;
@@ -558,6 +601,13 @@ function projectWeek() {
       const item = {task: t, rem: t.remaining};
       const i = t.urgent ? 0 : carry.findIndex(c => !c.task.urgent && c.task.prio > t.prio);
       if (i < 0) carry.push(item); else carry.splice(i, 0, item);
+    });
+    // rutinas de ese día (se muestran como proyección)
+    const wd = dayDate(day).getDay();
+    routines.filter(r => r.days.includes(wd) && !(r.skip || []).includes(day)).forEach(r => {
+      const vt = {id: 'r' + r.id, title: r.title, remaining: r.minutes, prio: r.prio || 2, urgent: false, routine: r.id, virtual: true};
+      const i = carry.findIndex(c => !c.task.urgent && !c.task.routine);
+      if (i < 0) carry.push({task: vt, rem: vt.remaining}); else carry.splice(i, 0, {task: vt, rem: vt.remaining});
     });
     const hrs = workHours(dayDate(day));
     const ws = dateAt(day, hrs[0]), we = addMin(dateAt(day, hrs[1]), -LUNCH);
@@ -583,7 +633,7 @@ function projectWeek() {
         bl.push({kind: 'task', task: c.task, start: t, end: tEnd, cont: !first});
         t = tEnd; rem = 0;
       }
-      if (rem > 0.5) next.push({task: c.task, rem});
+      if (rem > 0.5 && !c.task.routine) next.push({task: c.task, rem});
     });
     fx.forEach(m => bl.push({kind: 'fx', m, start: m.start, end: mEnd(m)}));
     bl.sort((a, b) => a.start - b.start);
@@ -797,7 +847,7 @@ function blockRow(b, N, isToday) {
   const c = isF ? fxColor(b.m) : colorOf(b.task);
   const title = isF ? b.m.title : b.task.title + (b.cont ? ' (sigue)' : '');
   const meta = `${dur(mins(b.end - b.start))} · ${isF ? fxLabel(b.m) + (b.m.weekly ? ' · ' + weeklyLabel(b.m) : '') : labelOf(b.task)}`;
-  const click = isF ? (b.m.type === 'lunch' ? '' : `editMeet(${b.m.id})`) : `editTask(${b.task.id})`;
+  const click = isF ? (b.m.type === 'lunch' ? '' : `editMeet(${b.m.id})`) : (b.task.virtual ? `editRoutine(${b.task.routine})` : `editTask(${b.task.id})`);
   return `<div class="row"><time>${fmt(b.start)}</time>
     <div class="item glass ${isNow ? 'now' : ''} ${past ? 'past' : ''}" style="--c:${c}" onclick="${click}">
       <span class="dot"></span><div><h4>${esc(title)}</h4><p>${meta}</p></div>
@@ -1012,20 +1062,23 @@ const estPrio = s => /error|cliente|pago|caíd|cobro|plazo|hoy|urgente/.test(s.t
 let sh = {mode: 'new', kind: 'task', id: null, prio: 2, left: 30, mdur: 30};
 
 function syncSheet() {
-  const isNew = sh.mode === 'new', isTask = sh.kind === 'task';
-  $('#shTitle').textContent = isNew ? 'Anotar' : (isTask ? 'Editar tarea' : 'Editar reunión');
+  const isNew = sh.mode === 'new', isTask = sh.kind === 'task', isR = sh.kind === 'routine';
+  $('#shTitle').textContent = isNew ? 'Anotar' : (isR ? 'Editar rutina' : isTask ? 'Editar tarea' : 'Editar reunión');
+  $('#fRoutine').classList.toggle('hide', !isR);
+  $('#rVal').textContent = dur(sh.rmin || 60);
+  $$('#rDays button').forEach(b => b.classList.toggle('on', (sh.rdays || []).includes(+b.dataset.w)));
   $('#delBtn').classList.toggle('hide', isNew);
   $('#kindSeg').classList.toggle('hide', !isNew);
   $$('#kindSeg button').forEach(b => b.classList.toggle('on', b.dataset.k === sh.kind));
   $('#fNew').classList.toggle('hide', !(isNew && isTask));
   $('#fEdit').classList.toggle('hide', isNew || !isTask);
-  $('#fMeet').classList.toggle('hide', isTask);
+  $('#fMeet').classList.toggle('hide', isTask || isR);
   $$('#prioSeg button').forEach(b => b.classList.toggle('on', +b.dataset.p === sh.prio));
   $$('#durSeg button').forEach(b => b.classList.toggle('on', +b.dataset.d === sh.mdur));
   $('#stepVal').textContent = dur(sh.left);
-  $('#txt').placeholder = isTask ? '¿Qué hay que hacer?' : '¿Con quién o de qué es?';
+  $('#txt').placeholder = isR ? '¿Qué rutina? Ej: Correcciones SEO' : isTask ? '¿Qué hay que hacer?' : '¿Con quién o de qué es?';
   $('#saveBtn').textContent = isNew ? 'Agregar' : 'Guardar';
-  $('#saveBtn').style.setProperty('--c', isTask ? 'var(--media)' : 'var(--meet)');
+  $('#saveBtn').style.setProperty('--c', isR ? 'var(--baja)' : isTask ? 'var(--media)' : 'var(--meet)');
   updEst();
 }
 
@@ -1033,11 +1086,18 @@ function showSheet(id) { closeAll(); $(id).classList.add('on'); $('#scrim').clas
 function closeAll() { $$('.sheet').forEach(s => s.classList.remove('on')); $('#scrim').classList.remove('on'); $('#txt').blur(); }
 
 function openNew() {
-  sh = {mode: 'new', kind: 'task', id: null, prio: 2, left: 30, mdur: 30};
+  sh = {mode: 'new', kind: 'task', id: null, prio: 2, left: 30, mdur: 30, rmin: 60, rdays: [1, 2, 3, 4, 5]};
   $('#txt').value = ''; $('#urg').checked = false;
   $('#mTime').value = fmt(round5(addMin(now(), 30))); $('#mDate').value = isoDay(now()); $('#mWeekly').checked = false;
   syncSheet(); showSheet('#sheet');
   setTimeout(() => $('#txt').focus(), 300);
+}
+
+function editRoutine(id) {
+  const r = routines.find(x => x.id === id); if (!r) return;
+  sh = {mode: 'edit', kind: 'routine', id, prio: 2, left: 30, mdur: 30, rmin: r.minutes, rdays: [...r.days]};
+  $('#txt').value = r.title;
+  syncSheet(); showSheet('#sheet');
 }
 
 function editTask(id) {
@@ -1061,6 +1121,20 @@ function shake(el) { el.classList.remove('shake'); void el.offsetWidth; el.class
 function saveSheet() {
   const txt = $('#txt').value.trim();
   if (!txt) return shake($('#txt'));
+
+  if (sh.kind === 'routine') {
+    if (!sh.rdays.length) return shake($('#rDays'));
+    if (sh.mode === 'new') {
+      routines.push({id: seq++, title: txt, minutes: sh.rmin, days: [...sh.rdays].sort(), prio: 2});
+      toast(`↻ Rutina: ${txt} · ${dur(sh.rmin)} · ${daysLabel(sh.rdays)}`);
+    } else {
+      const r = routines.find(x => x.id === sh.id);
+      r.title = txt; r.minutes = sh.rmin; r.days = [...sh.rdays].sort();
+      syncRoutineToday(r);
+      toast('↻ Rutina actualizada');
+    }
+    closeAll(); render(); renderCfg(); return;
+  }
 
   if (sh.kind === 'meet') {
     const tv = $('#mTime').value;
@@ -1111,20 +1185,44 @@ function saveSheet() {
   closeAll(); render(); toast('Tarea actualizada');
 }
 
+function syncRoutineToday(r) {
+  const today = isoDay(now());
+  tasks.filter(t => t.routine === r.id && t.occ === today && !t.done).forEach(t => {
+    if (!r.days.includes(now().getDay())) { if (t === cur) anchor = now(); tasks = tasks.filter(x => x !== t); return; }
+    const w = t === cur ? worked(t) : 0;
+    t.title = r.title; t.min = r.minutes; t.remaining = Math.max(Math.round(w) + 5, r.minutes);
+  });
+}
+
+function removeRoutine(r) {
+  routines = routines.filter(x => x !== r);
+  tasks = tasks.filter(t => { if (t.routine === r.id && !t.done) { if (t === cur) anchor = now(); return false; } return true; });
+}
+
 function deleteSheet() {
+  if (sh.kind === 'routine') {
+    const r = routines.find(x => x.id === sh.id);
+    if (r) removeRoutine(r);
+    toast('Rutina eliminada'); closeAll(); render(); renderCfg(); return;
+  }
   if (sh.kind === 'meet') {
     meetings = meetings.filter(m => m.id !== sh.id);
     toast('Reunión eliminada');
   } else {
     const t = tasks.find(x => x.id === sh.id);
     if (t === cur) anchor = now();
+    const r = routineOf(t);
+    if (r) r.skip = [...(r.skip || []).slice(-20), t.occ];
     tasks = tasks.filter(x => x.id !== sh.id);
-    toast('Tarea eliminada');
+    toast(r ? 'Rutina quitada solo por hoy' : 'Tarea eliminada');
   }
   closeAll(); render();
 }
 
 $$('#kindSeg button').forEach(b => b.onclick = () => { sh.kind = b.dataset.k; syncSheet(); });
+$$('#rDays button').forEach(b => b.onclick = () => { const w = +b.dataset.w; sh.rdays = sh.rdays.includes(w) ? sh.rdays.filter(x => x !== w) : [...sh.rdays, w]; syncSheet(); });
+$('#rMinus').onclick = () => { sh.rmin = Math.max(15, (sh.rmin || 60) - 15); syncSheet(); };
+$('#rPlus').onclick = () => { sh.rmin = Math.min(240, (sh.rmin || 60) + 15); syncSheet(); };
 $$('#prioSeg button').forEach(b => b.onclick = () => { sh.prio = +b.dataset.p; syncSheet(); });
 $$('#durSeg button').forEach(b => b.onclick = () => { sh.mdur = +b.dataset.d; syncSheet(); });
 $('#minus').onclick = () => { sh.left = Math.max(5, sh.left - 15); syncSheet(); };
@@ -1145,7 +1243,7 @@ $('#urg').addEventListener('change', updEst);
 /* =================== chat =================== */
 const aiReady = () => !!(CFG.workerUrl && !CFG.workerUrl.includes('TU-SUBDOMINIO'));
 const CHAT_KEY = 'secretaria_chat_';
-const CHIPC = {warn: 'var(--alta)', task: 'var(--media)', urg: 'var(--urg)', meet: 'var(--meet)', done: 'var(--baja)', del: 'var(--urg)', edit: 'var(--alta)', plan: 'var(--lunch)'};
+const CHIPC = {routine: 'var(--baja)', warn: 'var(--alta)', task: 'var(--media)', urg: 'var(--urg)', meet: 'var(--meet)', done: 'var(--baja)', del: 'var(--urg)', edit: 'var(--alta)', plan: 'var(--lunch)'};
 let chatLog = [], chatBusy = false;
 
 function fmtDay(day) {
@@ -1187,6 +1285,7 @@ function chatContext(text) {
     horario: 'lunes a jueves 09:00-18:30, viernes 09:00-16:20, colación 40 min desde las 13:30',
     tareaActual: cur ? cur.id : null,
     tareas: tasks.filter(t => !t.done).map(t => ({id: t.id, titulo: t.title, minutos: Math.max(5, Math.round(t.remaining - (t === cur ? worked(t) : 0))), prioridad: t.urgent ? 'urgente' : PRIO[t.prio].toLowerCase(), paraElDia: t.after || undefined, semanal: t.repeat === 'weekly' ? repeatDay(t) : undefined})),
+    rutinas: routines.map(r => ({id: r.id, titulo: r.title, minutos: r.minutes, dias: daysLabel(r.days)})),
     hechasHoy: doneLog.map(d => d.title),
     reuniones: meetings.filter(m => m.weekly || (!m.done && mEnd(m) > N)).sort((a, b) => a.start - b.start).map(m => m.weekly
       ? {id: m.id, titulo: m.title, semanal: weeklyLabel(m), inicio: fmt(m.start), fin: fmt(mEnd(m))}
@@ -1206,9 +1305,10 @@ function dayFromText(text) {
   if (!text) return null;
   const t = text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const names = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
-  const m = t.match(/\b(domingo|lunes|martes|miercoles|jueves|viernes|sabado)s?\b/);
-  if (!m) return null;
-  const wd = names.indexOf(m[1]);
+  // solo se usa si el mensaje nombra UN solo día; con varios ("menos jueves y viernes") manda la IA
+  const found = [...new Set([...t.matchAll(/\b(domingo|lunes|martes|miercoles|jueves|viernes|sabado)s?\b/g)].map(x => x[1]))];
+  if (found.length !== 1) return null;
+  const wd = names.indexOf(found[0]);
   const x = new Date(now()); x.setHours(12, 0, 0, 0);
   for (let i = 0; i < 7; i++) { if (x.getDay() === wd) return isoDay(x); x.setDate(x.getDate() + 1); }
   return null;
@@ -1217,8 +1317,9 @@ function rangeFromText(text) {
   if (!text) return null;
   const ap = '(a\\.?\\s?m\\.?|p\\.?\\s?m\\.?|hrs?)?';
   const re = new RegExp('(?:de|desde)\\s+(?:las\\s+)?(\\d{1,2}(?::\\d{2})?\\s*' + ap + ')\\s*(?:a|hasta)\\s+(?:las\\s+)?(\\d{1,2}(?::\\d{2})?\\s*' + ap + ')', 'i');
-  const m = text.match(re);
-  if (!m) return null;
+  const all = [...text.matchAll(new RegExp(re.source, 'gi'))];
+  if (all.length !== 1) return null;
+  const m = all[0];
   const a = normTime(m[1]), b = normTime(m[3]);
   if (!a || !b) return null;
   const toMin = x => +x.slice(0, 2) * 60 + +x.slice(3);
@@ -1330,6 +1431,34 @@ function applyActions(actions, userText) {
           chips.push(['del', '🗑 ' + m.title]);
           break;
         }
+        case 'add_routine': {
+          const title = String(a.title || '').trim().slice(0, 140); if (!title) break;
+          const days = (Array.isArray(a.days) ? a.days : []).map(Number).filter(x => x >= 1 && x <= 5);
+          if (!days.length) { chips.push(['warn', `⚠ Faltan los días de "${title}"`]); break; }
+          const minutes = clampMin(a.minutes) || 60;
+          const ex = routines.find(r => r.title.toLowerCase() === title.toLowerCase());
+          if (ex) { ex.minutes = minutes; ex.days = [...new Set(days)].sort(); syncRoutineToday(ex); }
+          else routines.push({id: seq++, title, minutes, days: [...new Set(days)].sort(), prio: clampPrio(a.priority)});
+          schedule();
+          chips.push(['routine', `↻ ${title} · ${dur(minutes)} · ${daysLabel(days)}`]);
+          break;
+        }
+        case 'update_routine': {
+          const r = routines.find(x => x.id === Number(a.id)); if (!r) break;
+          if (a.title) r.title = String(a.title).trim().slice(0, 140);
+          if (a.minutes) r.minutes = clampMin(a.minutes);
+          if (Array.isArray(a.days)) { const d = a.days.map(Number).filter(x => x >= 1 && x <= 5); if (d.length) r.days = [...new Set(d)].sort(); }
+          if (a.priority) r.prio = clampPrio(a.priority);
+          syncRoutineToday(r); schedule();
+          chips.push(['routine', `↻ ${r.title} · ${dur(r.minutes)} · ${daysLabel(r.days)}`]);
+          break;
+        }
+        case 'delete_routine': {
+          const r = routines.find(x => x.id === Number(a.id)); if (!r) break;
+          removeRoutine(r); schedule();
+          chips.push(['del', '🗑 Rutina ' + r.title]);
+          break;
+        }
         case 'plan_day': replan = true; break;
       }
     } catch (e) { console.warn('acción', a, e); }
@@ -1381,6 +1510,7 @@ $('#manualBtn').onclick = openNew;
 
 /* =================== ajustes y avisos =================== */
 function renderCfg() {
+  if ($('#rList')) renderRoutines();
   const btn = $('#pushBtn'), hint = $('#pushHint');
   if (typeof Notification === 'undefined' || !isStandalone()) {
     btn.disabled = true; btn.textContent = '🔔 Activar avisos';
@@ -1393,7 +1523,12 @@ function renderCfg() {
   else { btn.textContent = '🔔 Activar avisos'; hint.textContent = 'Te pedirá permiso una sola vez.'; }
 }
 
-function openCfg() { renderCfg(); showSheet('#cfg'); }
+function renderRoutines() {
+  $('#rList').innerHTML = routines.length ? routines.map(r => `<div class="item glass" style="--c:var(--baja)" onclick="editRoutine(${r.id})"><span class="dot"></span>
+    <div><h4>${esc(r.title)}</h4><p>${dur(r.minutes)} · ${daysLabel(r.days)}</p></div></div>`).join('')
+    : '<p class="hint">Aún no tienes rutinas. Ej: 1 h de correcciones SEO de lunes a miércoles.</p>';
+}
+function openCfg() { renderCfg(); renderRoutines(); showSheet('#cfg'); }
 
 async function registerToken(silent) {
   if (!(await isSupported())) { if (!silent) toast('Este navegador no soporta avisos'); return; }
@@ -1428,6 +1563,7 @@ async function listenForeground() {
 }
 
 $('#pushBtn').onclick = enablePush;
+$('#addRoutineBtn').onclick = () => { openNew(); sh.kind = 'routine'; syncSheet(); };
 $('#logoutBtn').onclick = async () => { closeAll(); await signOut(auth); };
 
 /* =================== navegación y toast =================== */
@@ -1479,7 +1615,7 @@ document.addEventListener('visibilitychange', async () => {
 setInterval(render, 15000);
 
 /* Funciones usadas desde el HTML */
-Object.assign(window, {pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
+Object.assign(window, {editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
 </script>
 </body>
 </html>
