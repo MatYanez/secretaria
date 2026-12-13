@@ -268,6 +268,10 @@ input[type=time],input[type=date]{color-scheme:dark;-webkit-appearance:none;appe
     </div>
     <p class="flabel" id="leftLbl">Tiempo</p>
     <div class="stepper"><button id="minus">−</button><b id="stepVal">30 min</b><button id="plus">+</button></div>
+    <div class="toggle-row">
+      <div><b>Repetir cada semana</b><small>Al terminarla, vuelve la próxima semana</small></div>
+      <label class="sw"><input type="checkbox" id="tWeekly"><span></span></label>
+    </div>
   </div>
 
   <div id="fMeet" class="hide">
@@ -347,7 +351,8 @@ const at = hhmm => { const [h, m] = hhmm.split(':').map(Number); const d = now()
 const PRIO = ['Urgente', 'Alta', 'Media', 'Baja'];
 const PCOL = ['var(--urg)', 'var(--alta)', 'var(--media)', 'var(--baja)'];
 const HEX = {urg: '#FF375F', alta: '#FF9F0A', media: '#00D2F6', baja: '#32D74B', meet: '#BF5AF2', lunch: '#FFD60A'};
-const labelOf = t => t.urgent ? 'Urgente' : PRIO[t.prio];
+const labelOf = t => (t.urgent ? 'Urgente' : PRIO[t.prio]) + (t.repeat === 'weekly' ? ' · ↻ ' + repeatDay(t) : '');
+const repeatDay = t => { const [y, mo, d] = (t.occ || isoDay(now())).split('-').map(Number); return 'cada ' + DAYS[new Date(y, mo - 1, d).getDay()]; };
 const colorOf = t => t.urgent ? 'var(--urg)' : PCOL[t.prio];
 const hexOf = t => t.urgent ? HEX.urg : [HEX.urg, HEX.alta, HEX.media, HEX.baja][t.prio];
 const fecha = d => d.toLocaleDateString('es-CL', {weekday: 'long', day: 'numeric', month: 'long'});
@@ -620,7 +625,31 @@ function buildQueue() {
   if (hrs && !lunchToday()) add(`l-${dayKey(now())}`, at(LUNCH_FROM).getTime(), 'Hora de colación', `Cuando quieras, toma tus ${LUNCH} min desde la app.`);
   const lo = lunchObj();
   if (lo && !lo.done) { const e = mEnd(lo).getTime(); add(`le-${e}`, e, 'Se acabó la colación', cur ? `Volvemos con: ${cur.title}.` : 'Hora de volver.'); }
+  const mb = morningBrief();
+  if (mb && mb.at > N - 60000) items.push(mb);
   return JSON.stringify(items.sort((a, b) => a.at - b.at));
+}
+
+/* Resumen de la mañana: 08:50 del próximo día hábil, con el plan de ese día */
+const MORNING = '08:50';
+function morningBrief() {
+  const N = now(), x = new Date(N); x.setHours(12, 0, 0, 0);
+  let day = null;
+  for (let i = 0; i < 8 && !day; i++) {
+    if (workHours(x) && dateAt(isoDay(x), MORNING) > addMin(N, -1)) day = isoDay(x);
+    else x.setDate(x.getDate() + 1);
+  }
+  if (!day) return null;
+  const bl = day === isoDay(N) ? blocks : (projectWeek().byDay[day] || []);
+  const mtgs = bl.filter(b => b.kind === 'fx' && b.m.type !== 'lunch');
+  const tks = [...new Set(bl.filter(b => b.kind === 'task').map(b => b.task))];
+  const first = tks[0];
+  const urg = tks.filter(t => t.urgent).length;
+  const parts = [];
+  parts.push(tks.length ? `${tks.length} ${tks.length === 1 ? 'tarea' : 'tareas'}${urg ? ` (${urg} urgente${urg > 1 ? 's' : ''})` : ''}` : 'Sin tareas en el plan');
+  if (mtgs.length) parts.push('Reuniones: ' + mtgs.map(b => `${fmt(b.start)} ${b.m.title}`).join(', '));
+  if (first) parts.push('Partes con: ' + first.title);
+  return {id: `am-${day}`, at: dateAt(day, MORNING).getTime(), title: 'Buenos días ✦ Tu día', body: parts.join(' · ') + '.'};
 }
 
 function syncQueue() {
@@ -857,12 +886,35 @@ function render() {
 }
 
 /* =================== acciones =================== */
+/* Si cae en fin de semana, la tarea semanal se mueve al siguiente día hábil */
+function workdayFrom(day) {
+  const [y, mo, d] = day.split('-').map(Number);
+  const x = new Date(y, mo - 1, d, 12);
+  for (let i = 0; i < 7 && !workHours(x); i++) x.setDate(x.getDate() + 1);
+  return isoDay(x);
+}
+
+/* Tarea semanal: al terminarla se crea la de la próxima semana, el mismo día */
+function spawnNext(t) {
+  if (!t || t.repeat !== 'weekly') return null;
+  const today = isoDay(now());
+  const [y, mo, d] = (t.occ || today).split('-').map(Number);
+  const x = new Date(y, mo - 1, d, 12);
+  do { x.setDate(x.getDate() + 7); } while (isoDay(x) <= today);
+  const nd = workdayFrom(isoDay(x));
+  const n = {id: seq++, title: t.title, min: t.min, remaining: t.min, prio: t.prio, urgent: false, done: false, repeat: 'weekly', occ: nd, after: nd};
+  tasks.push(n);
+  return n;
+}
+
 function listo() {
   if (!cur) return;
   const N = now();
   doneLog.push({title: cur.title, end: N, min: Math.round(worked(cur))});
   cur.done = true; anchor = N;
+  const nx = spawnNext(cur);
   render();
+  if (nx) setTimeout(() => toast(`↻ Vuelve ${fmtDay(nx.after)}`), 2700);
   toast(cur ? `✓ Listo · sigue: ${cur.title}` : '✓ ¡Terminaste todo!');
 }
 
@@ -992,7 +1044,7 @@ function editTask(id) {
   const t = tasks.find(x => x.id === id); if (!t) return;
   const w = t === cur ? worked(t) : 0;
   sh = {mode: 'edit', kind: 'task', id, prio: t.urgent ? 0 : t.prio, left: Math.max(5, Math.round(t.remaining - w)), mdur: 30};
-  $('#txt').value = t.title;
+  $('#txt').value = t.title; $('#tWeekly').checked = t.repeat === 'weekly';
   $('#leftLbl').textContent = w > 0 ? 'Tiempo que queda' : 'Tiempo';
   syncSheet(); showSheet('#sheet');
 }
@@ -1049,6 +1101,8 @@ function saveSheet() {
   t.remaining = Math.round(w) + sh.left;
   t.urgent = sh.prio === 0;
   t.prio = sh.prio === 0 ? 1 : sh.prio;
+  if ($('#tWeekly').checked && t.repeat !== 'weekly') { t.repeat = 'weekly'; t.occ = workdayFrom(t.after || isoDay(now())); }
+  if (!$('#tWeekly').checked && t.repeat) { delete t.repeat; delete t.occ; }
   if (becameUrgent && t !== cur) {
     pauseCur(); tasks.splice(tasks.indexOf(t), 1); tasks.unshift(t); anchor = now();
   } else if (prioChanged && t !== cur) {
@@ -1132,7 +1186,7 @@ function chatContext(text) {
     jornadaHoy: hrs ? `${hrs[0]}-${hrs[1]}` : 'hoy no es día laboral',
     horario: 'lunes a jueves 09:00-18:30, viernes 09:00-16:20, colación 40 min desde las 13:30',
     tareaActual: cur ? cur.id : null,
-    tareas: tasks.filter(t => !t.done).map(t => ({id: t.id, titulo: t.title, minutos: Math.max(5, Math.round(t.remaining - (t === cur ? worked(t) : 0))), prioridad: t.urgent ? 'urgente' : PRIO[t.prio].toLowerCase(), paraElDia: t.after || undefined})),
+    tareas: tasks.filter(t => !t.done).map(t => ({id: t.id, titulo: t.title, minutos: Math.max(5, Math.round(t.remaining - (t === cur ? worked(t) : 0))), prioridad: t.urgent ? 'urgente' : PRIO[t.prio].toLowerCase(), paraElDia: t.after || undefined, semanal: t.repeat === 'weekly' ? repeatDay(t) : undefined})),
     hechasHoy: doneLog.map(d => d.title),
     reuniones: meetings.filter(m => m.weekly || (!m.done && mEnd(m) > N)).sort((a, b) => a.start - b.start).map(m => m.weekly
       ? {id: m.id, titulo: m.title, semanal: weeklyLabel(m), inicio: fmt(m.start), fin: fmt(mEnd(m))}
@@ -1181,6 +1235,8 @@ function applyActions(actions, userText) {
   const meetActs = (Array.isArray(actions) ? actions : []).filter(a => a && (a.type === 'add_meeting' || a.type === 'update_meeting'));
   const hintDay = meetActs.length === 1 ? dayFromText(userText) : null;
   const hintRange = meetActs.length === 1 ? rangeFromText(userText) : null;
+  const weeklyTasks = (Array.isArray(actions) ? actions : []).filter(a => a && a.type === 'add_task' && a.weekly);
+  const hintDayT = weeklyTasks.length === 1 ? dayFromText(userText) : null;
   const sameWeekday = (d1, d2) => dateAt(d1, '12:00').getDay() === dateAt(d2, '12:00').getDay();
   (Array.isArray(actions) ? actions : []).forEach(a => {
     try {
@@ -1188,12 +1244,18 @@ function applyActions(actions, userText) {
         case 'add_task': {
           const title = String(a.title || '').trim().slice(0, 140); if (!title) break;
           const t = T(title, clampMin(a.minutes) || est(title), clampPrio(a.priority), !!a.urgent);
-          const td = normDay(a.date);
+          let td = normDay(a.date);
+          if (a.weekly && hintDayT) td = hintDayT;
           if (td && td > today) t.after = td;
+          if (a.weekly) {
+            if (tasks.some(x => !x.done && x.repeat === 'weekly' && x.title.toLowerCase() === title.toLowerCase())) { chips.push(['task', '↻ Ya estaba: ' + title]); break; }
+            t.repeat = 'weekly'; t.occ = workdayFrom(td && td >= today ? td : today);
+            if (t.occ > today) t.after = t.occ;
+          }
           if (t.urgent && !t.after) { pauseCur(); tasks.unshift(t); anchor = now(); }
           else insertByPrio(t);
           schedule();
-          chips.push([t.urgent ? 'urg' : 'task', (t.urgent ? '⚡ ' : '＋ ') + t.title + (t.after ? ' · ' + fmtDay(t.after) : '')]);
+          chips.push([t.urgent ? 'urg' : 'task', (t.urgent ? '⚡ ' : t.repeat ? '↻ ' : '＋ ') + t.title + (t.repeat ? ' · ' + repeatDay(t) : t.after ? ' · ' + fmtDay(t.after) : '')]);
           break;
         }
         case 'add_meeting': {
@@ -1224,17 +1286,22 @@ function applyActions(actions, userText) {
             const td = normDay(a.date);
             if (t === cur && td && td > today) { pauseCur(); anchor = now(); }
             t.after = td && td > today ? td : null;
+            if (t.repeat) t.occ = workdayFrom(td || today);
           }
+          if (a.weekly === true && t.repeat !== 'weekly') { t.repeat = 'weekly'; t.occ = workdayFrom(t.after || today); }
+          if (a.weekly === false && t.repeat) { delete t.repeat; delete t.occ; }
           schedule();
-          chips.push(['edit', '✎ ' + t.title + (t.after ? ' · ' + fmtDay(t.after) : '')]);
+          chips.push(['edit', '✎ ' + t.title + (t.repeat ? ' · ' + repeatDay(t) : t.after ? ' · ' + fmtDay(t.after) : '')]);
           break;
         }
         case 'complete_task': {
           const t = findT(a.id); if (!t) break;
           doneLog.push({title: t.title, end: N, min: Math.round(t === cur ? worked(t) : 0)});
           if (t === cur) anchor = N;
-          t.done = true; schedule();
-          chips.push(['done', '✓ ' + t.title]);
+          t.done = true;
+          const nx = spawnNext(t);
+          schedule();
+          chips.push(['done', '✓ ' + t.title + (nx ? ' · vuelve ' + fmtDay(nx.after) : '')]);
           break;
         }
         case 'delete_task': {
