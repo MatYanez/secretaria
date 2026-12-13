@@ -225,35 +225,25 @@ Responde SOLO con JSON válido, sin texto extra, con esta forma:
 {"order":[{"id":1,"minutes":30,"priority":1}],"note":"frase muy corta en español chileno explicando el criterio"}`;
 
 const CHAT_SYSTEM = `Eres "Secretaria", la asistente personal de trabajo del usuario, en Chile. Hablas en español chileno, cercano y breve (1 o 2 frases).
-Recibes: su mensaje, el historial reciente, la fecha y hora actual, los próximos días con su nombre, su horario, sus tareas pendientes (con id) y sus reuniones próximas (con id).
-Tu trabajo es entender lo que dice y convertirlo en acciones sobre su agenda. Un mismo mensaje puede traer varias cosas.
-Reglas:
-- Algo que tiene que hacer → add_task. Título corto y claro. Estima minutes (múltiplos de 5, de 10 a 180) y priority (1 alta, 2 media, 3 baja). urgent:true solo si dice que es urgente o que es para ya.
-- Si la tarea es para hacerla otro día ("mañana tengo que...", "el lunes reviso...") pon date con ese día (YYYY-MM-DD). Si es un plazo ("para el viernes"), NO pongas date: súbele la prioridad y deja el plazo en el título.
-- Algo con hora fija y con otras personas (reunión, llamada agendada, visita) → add_meeting con date (YYYY-MM-DD) y time (HH:MM, 24 h). Si no dice duración, 30 minutos. Si no dice el día: hoy si esa hora no ha pasado, si no mañana.
-- Reunión que se repite ("todos los lunes", "cada semana", "semanal") → UNA SOLA add_meeting con weekly:true y date = la próxima fecha en que ocurre. NUNCA crees una reunión por cada semana. Si ya existe en reuniones una semanal con ese nombre, no la vuelvas a crear.
-- Tarea que se repite cada semana → créala una vez y dile que cuando la termine se la vuelves a anotar si te lo pide.
-- Máximo 25 acciones por respuesta.
-- "ya terminé X", "listo lo de X" → complete_task con el id de la tarea que corresponda.
-- Cambios → update_task o update_meeting con el id y solo los campos que cambian. "Pásalo para el lunes" → update_task con date. Para que vuelva a hoy: date null.
-- "bórralo", "ya no va" → delete_task o delete_meeting.
-- "arma mi día", "ordéname el día", "qué hago primero" → plan_day.
-- Preguntas ("¿qué me queda hoy?", "¿a qué hora es la reunión?") → responde con los datos que tienes, sin acciones.
-- Saludos o conversación ("hola", "gracias", "¿cómo estás?") → responde cordial y corto, ofrece ayuda, sin acciones.
-- reply NUNCA puede ir vacío.
-- Usa solo ids que existan. Si no está claro a qué se refiere, pregúntalo en reply y no hagas esa acción.
-- En reply confirma corto lo que hiciste, sin repetir todo el detalle.
-Responde SOLO con JSON válido con esta forma:
-{"reply":"texto corto","actions":[]}
-Acciones posibles:
-{"type":"add_task","title":"...","minutes":30,"priority":2,"urgent":false,"date":"YYYY-MM-DD (opcional)"}
-{"type":"add_meeting","title":"...","date":"YYYY-MM-DD","time":"HH:MM","minutes":30,"weekly":false}
-{"type":"update_task","id":1,"title":"...","minutes":30,"priority":1,"urgent":false,"date":"YYYY-MM-DD o null"}
-{"type":"complete_task","id":1}
-{"type":"delete_task","id":1}
-{"type":"update_meeting","id":1,"title":"...","date":"YYYY-MM-DD","time":"HH:MM","minutes":30,"weekly":true}
-{"type":"delete_meeting","id":1}
-{"type":"plan_day"}`;
+Recibes: su mensaje, el historial reciente, la fecha y hora actual, los próximos días con su fecha, su horario, sus tareas pendientes (con id) y sus reuniones (con id).
+Tu trabajo es entender lo que dice y convertirlo en cambios sobre su agenda. Un mismo mensaje puede traer varias cosas.
+
+Cómo llenar la respuesta:
+- add_tasks: cosas que tiene que hacer. title corto y claro. minutes = tu estimación (múltiplos de 5, de 10 a 180). priority: 1 alta, 2 media, 3 baja; si el usuario dice la prioridad, RESPÉTALA. urgent = true solo si dice urgente o para ya. date = YYYY-MM-DD solo si la tarea es para hacerla otro día ("mañana tengo que...", "el lunes reviso..."); si es un plazo ("para el viernes") deja date en null, sube la prioridad y deja el plazo en el título.
+- add_meetings: cosas con hora fija y otras personas (reunión, llamada agendada, visita). SIEMPRE con date (YYYY-MM-DD, usa la lista de próximos días) y time (HH:MM, 24 horas: "11 am" = "11:00", "3 pm" = "15:00"). minutes = duración ("de 11 a 13" = 120); si no la dice, 30. Si no dice el día: hoy si esa hora no ha pasado, si no mañana.
+  Si se repite ("todos los lunes", "cada semana", "semanal") → UNA sola reunión con weekly = true y date = la próxima fecha en que ocurre. NUNCA crees una reunión por cada semana. Si ya existe en reuniones una con ese nombre, no la repitas.
+- complete_tasks: ids de tareas que ya terminó ("ya terminé X", "listo lo de X").
+- update_tasks: cambios a tareas existentes, con id y solo los campos que cambian. "Pásalo para el lunes" → date. Para que vuelva a hoy: date null.
+- delete_tasks / delete_meetings: ids de lo que ya no va.
+- update_meetings: cambios a reuniones, con id y solo los campos que cambian.
+- plan_day = true si pide ordenar el día ("arma mi día", "qué hago primero").
+- Preguntas ("¿qué me queda hoy?") → responde en reply con los datos, sin cambios.
+- Saludos o conversación → responde cordial y corto, sin cambios.
+- Usa solo ids que existan. Si no está claro a qué se refiere, pregúntalo en reply y no hagas ese cambio.
+- reply: confirma corto lo que hiciste. NUNCA vacío. No digas que agendaste algo si no lo pusiste en las listas.
+- Máximo 25 cambios por respuesta.
+Responde SOLO con JSON válido con esta forma (listas vacías si no hay nada):
+{"reply":"","add_tasks":[{"title":"","minutes":30,"priority":2,"urgent":false,"date":null}],"add_meetings":[{"title":"","date":"YYYY-MM-DD","time":"HH:MM","minutes":30,"weekly":false}],"update_tasks":[{"id":1,"priority":1}],"complete_tasks":[1],"delete_tasks":[],"update_meetings":[{"id":1,"time":"HH:MM"}],"delete_meetings":[],"plan_day":false}`;
 
 async function askAI(env, system, body, schema) {
   const text = env.GEMINI_API_KEY ? await askGemini(env, body, system, schema) : await askClaude(env, body, system);
@@ -268,36 +258,64 @@ async function aiPlan(env, body) {
   return plan;
 }
 
+const S_STR = d => ({type: 'STRING', description: d});
+const S_INT = d => ({type: 'INTEGER', description: d});
 const CHAT_SCHEMA = {
   type: 'OBJECT',
   properties: {
-    reply: {type: 'STRING'},
-    actions: {
-      type: 'ARRAY',
-      items: {
-        type: 'OBJECT',
-        properties: {
-          type: {type: 'STRING', enum: ['add_task', 'add_meeting', 'update_task', 'complete_task', 'delete_task', 'update_meeting', 'delete_meeting', 'plan_day']},
-          id: {type: 'INTEGER'},
-          title: {type: 'STRING'},
-          minutes: {type: 'INTEGER'},
-          priority: {type: 'INTEGER'},
-          urgent: {type: 'BOOLEAN'},
-          date: {type: 'STRING', nullable: true},
-          time: {type: 'STRING'},
-          weekly: {type: 'BOOLEAN'},
-        },
-        required: ['type'],
-      },
-    },
+    reply: S_STR('Respuesta corta para el usuario, nunca vacía'),
+    add_tasks: {type: 'ARRAY', items: {type: 'OBJECT', properties: {
+      title: S_STR('Título corto de la tarea'),
+      minutes: S_INT('Minutos estimados, múltiplo de 5 entre 10 y 180'),
+      priority: S_INT('1 alta, 2 media, 3 baja'),
+      urgent: {type: 'BOOLEAN'},
+      date: {type: 'STRING', nullable: true, description: 'YYYY-MM-DD si es para otro día, si no null'},
+    }, required: ['title', 'minutes', 'priority', 'urgent']}},
+    add_meetings: {type: 'ARRAY', items: {type: 'OBJECT', properties: {
+      title: S_STR('Nombre de la reunión'),
+      date: S_STR('Fecha YYYY-MM-DD'),
+      time: S_STR('Hora de inicio HH:MM en 24 horas'),
+      minutes: S_INT('Duración en minutos'),
+      weekly: {type: 'BOOLEAN', description: 'true si se repite cada semana'},
+    }, required: ['title', 'date', 'time', 'minutes', 'weekly']}},
+    update_tasks: {type: 'ARRAY', items: {type: 'OBJECT', properties: {
+      id: {type: 'INTEGER'}, title: {type: 'STRING'}, minutes: {type: 'INTEGER'}, priority: {type: 'INTEGER'},
+      urgent: {type: 'BOOLEAN'}, date: {type: 'STRING', nullable: true},
+    }, required: ['id']}},
+    complete_tasks: {type: 'ARRAY', items: {type: 'INTEGER'}},
+    delete_tasks: {type: 'ARRAY', items: {type: 'INTEGER'}},
+    update_meetings: {type: 'ARRAY', items: {type: 'OBJECT', properties: {
+      id: {type: 'INTEGER'}, title: {type: 'STRING'}, date: {type: 'STRING'}, time: {type: 'STRING'},
+      minutes: {type: 'INTEGER'}, weekly: {type: 'BOOLEAN'},
+    }, required: ['id']}},
+    delete_meetings: {type: 'ARRAY', items: {type: 'INTEGER'}},
+    plan_day: {type: 'BOOLEAN'},
   },
-  required: ['reply', 'actions'],
+  required: ['reply', 'add_tasks', 'add_meetings', 'update_tasks', 'complete_tasks', 'delete_tasks', 'update_meetings', 'delete_meetings', 'plan_day'],
 };
+
+/* Convierte la respuesta por listas al formato de acciones que usa la app */
+function toActions(out) {
+  if (Array.isArray(out.actions)) return out.actions;
+  const L = k => (Array.isArray(out[k]) ? out[k] : []);
+  const acts = [];
+  L('add_tasks').forEach(x => acts.push({type: 'add_task', ...x}));
+  L('add_meetings').forEach(x => acts.push({type: 'add_meeting', ...x}));
+  L('update_tasks').forEach(x => acts.push({type: 'update_task', ...x}));
+  L('complete_tasks').forEach(id => acts.push({type: 'complete_task', id}));
+  L('delete_tasks').forEach(id => acts.push({type: 'delete_task', id}));
+  L('update_meetings').forEach(x => acts.push({type: 'update_meeting', ...x}));
+  L('delete_meetings').forEach(id => acts.push({type: 'delete_meeting', id}));
+  if (out.plan_day) acts.push({type: 'plan_day'});
+  return acts;
+}
 
 async function aiChat(env, body) {
   const out = await askAI(env, CHAT_SYSTEM, body, CHAT_SCHEMA);
   const reply = out.reply || out.respuesta || out.message || out.text || '';
-  return {reply: String(reply), actions: Array.isArray(out.actions) ? out.actions : []};
+  const actions = toActions(out);
+  console.log('chat', JSON.stringify({mensaje: body.mensaje, acciones: actions}).slice(0, 1500));
+  return {reply: String(reply), actions};
 }
 
 async function askGemini(env, body, system, schema) {
