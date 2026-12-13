@@ -231,6 +231,9 @@ Reglas:
 - Algo que tiene que hacer → add_task. Título corto y claro. Estima minutes (múltiplos de 5, de 10 a 180) y priority (1 alta, 2 media, 3 baja). urgent:true solo si dice que es urgente o que es para ya.
 - Si la tarea es para hacerla otro día ("mañana tengo que...", "el lunes reviso...") pon date con ese día (YYYY-MM-DD). Si es un plazo ("para el viernes"), NO pongas date: súbele la prioridad y deja el plazo en el título.
 - Algo con hora fija y con otras personas (reunión, llamada agendada, visita) → add_meeting con date (YYYY-MM-DD) y time (HH:MM, 24 h). Si no dice duración, 30 minutos. Si no dice el día: hoy si esa hora no ha pasado, si no mañana.
+- Reunión que se repite ("todos los lunes", "cada semana", "semanal") → UNA SOLA add_meeting con weekly:true y date = la próxima fecha en que ocurre. NUNCA crees una reunión por cada semana. Si ya existe en reuniones una semanal con ese nombre, no la vuelvas a crear.
+- Tarea que se repite cada semana → créala una vez y dile que cuando la termine se la vuelves a anotar si te lo pide.
+- Máximo 25 acciones por respuesta.
 - "ya terminé X", "listo lo de X" → complete_task con el id de la tarea que corresponda.
 - Cambios → update_task o update_meeting con el id y solo los campos que cambian. "Pásalo para el lunes" → update_task con date. Para que vuelva a hoy: date null.
 - "bórralo", "ya no va" → delete_task o delete_meeting.
@@ -244,11 +247,11 @@ Responde SOLO con JSON válido con esta forma:
 {"reply":"texto corto","actions":[]}
 Acciones posibles:
 {"type":"add_task","title":"...","minutes":30,"priority":2,"urgent":false,"date":"YYYY-MM-DD (opcional)"}
-{"type":"add_meeting","title":"...","date":"YYYY-MM-DD","time":"HH:MM","minutes":30}
+{"type":"add_meeting","title":"...","date":"YYYY-MM-DD","time":"HH:MM","minutes":30,"weekly":false}
 {"type":"update_task","id":1,"title":"...","minutes":30,"priority":1,"urgent":false,"date":"YYYY-MM-DD o null"}
 {"type":"complete_task","id":1}
 {"type":"delete_task","id":1}
-{"type":"update_meeting","id":1,"title":"...","date":"YYYY-MM-DD","time":"HH:MM","minutes":30}
+{"type":"update_meeting","id":1,"title":"...","date":"YYYY-MM-DD","time":"HH:MM","minutes":30,"weekly":true}
 {"type":"delete_meeting","id":1}
 {"type":"plan_day"}`;
 
@@ -282,6 +285,7 @@ const CHAT_SCHEMA = {
           urgent: {type: 'BOOLEAN'},
           date: {type: 'STRING', nullable: true},
           time: {type: 'STRING'},
+          weekly: {type: 'BOOLEAN'},
         },
         required: ['type'],
       },
@@ -304,7 +308,7 @@ async function askGemini(env, body, system, schema) {
     body: JSON.stringify({
       systemInstruction: {parts: [{text: system || SYSTEM}]},
       contents: [{role: 'user', parts: [{text: JSON.stringify(body)}]}],
-      generationConfig: schema ? {responseMimeType: 'application/json', responseSchema: schema, temperature: 0.3} : {responseMimeType: 'application/json', temperature: 0.3},
+      generationConfig: {responseMimeType: 'application/json', temperature: 0.3, maxOutputTokens: 4096, ...(schema ? {responseSchema: schema} : {})},
     }),
   });
   const j = await r.json();
@@ -319,7 +323,7 @@ async function askClaude(env, body, system) {
     headers: {'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
     body: JSON.stringify({
       model: env.AI_MODEL || 'claude-haiku-5-5',
-      max_tokens: 1500,
+      max_tokens: 3000,
       system: system || SYSTEM,
       messages: [{role: 'user', content: JSON.stringify(body)}],
     }),
