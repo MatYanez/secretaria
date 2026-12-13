@@ -1,0 +1,14 @@
+rules_version = '2';
+// Reglas de seguridad de Firestore para Secretaria.
+// Cada usuario solo puede leer y escribir SUS propios datos.
+// El Worker de Cloudflare entra con la cuenta de servicio, que no pasa por estas reglas.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /queues/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
