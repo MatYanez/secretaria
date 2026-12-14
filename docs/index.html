@@ -79,6 +79,12 @@ h1{font-size:44px;font-weight:800;letter-spacing:-.03em;margin:2px 0 22px}
 .next h3{font-size:21px;font-weight:700;line-height:1.2}
 .next p{color:var(--mut);font-size:15px;font-weight:600;margin-top:4px}
 
+.qitem{border-radius:20px;padding:12px 12px 12px 16px;display:flex;align-items:center;gap:12px;margin-top:8px;cursor:pointer}
+.qitem .v{width:4px;align-self:stretch;border-radius:9px;background:var(--c)}
+.qitem .tx,.next .tx{flex:1;min-width:0}
+.qitem h4{font-size:17px;font-weight:700;line-height:1.25}
+.qitem p{color:var(--mut);font-size:14px;font-weight:600;margin-top:2px}
+.qitem .up,.next .up{flex:none;height:40px;padding:0 14px;border-radius:999px;border:1px solid color-mix(in srgb,var(--c) 55%,transparent);background:color-mix(in srgb,var(--c) 18%,transparent);color:#fff;font:inherit;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap}
 .banner{border-radius:22px;padding:14px 16px;display:flex;gap:14px;align-items:center;margin-bottom:16px;border-color:color-mix(in srgb,var(--meet) 50%,transparent)}
 .banner b{font-size:17px}
 .banner p{color:var(--mut);font-size:14px;font-weight:600;margin-top:2px}
@@ -946,8 +952,25 @@ function renderAhora() {
     const title = isF ? nx.m.title : nx.task.title + (nx.cont ? ' (sigue)' : '');
     const c = isF ? fxColor(nx.m) : colorOf(nx.task);
     const click = isF ? (nx.m.type === 'lunch' ? '' : `editMeet(${nx.m.id})`) : `editTask(${nx.task.id})`;
-    h += `<p class="label">Después</p><div class="next glass" style="--c:${c}" onclick="${click}"><div class="v"></div><div>
-      <h3>${esc(title)}</h3><p>${fmt(nx.start)} · ${dur(mins(nx.end - nx.start))} · ${isF ? fxLabel(nx.m) : labelOf(nx.task)}</p></div></div>`;
+    const up = !isF && nx.task !== cur ? `<button class="up" onclick="event.stopPropagation();priorizar(${nx.task.id})">▲ Ahora</button>` : '';
+    h += `<p class="label">Después</p><div class="next glass" style="--c:${c}" onclick="${click}"><div class="v"></div><div class="tx">
+      <h3>${esc(title)}</h3><p>${fmt(nx.start)} · ${dur(mins(nx.end - nx.start))} · ${isF ? fxLabel(nx.m) : labelOf(nx.task)}</p></div>${up}</div>`;
+  }
+
+  // Cola: todas las tareas pendientes, para elegir cuál hacer ahora
+  if (hrs && N < we) {
+    const shown = new Set([cur, nx && nx.kind === 'task' ? nx.task : null]);
+    const seen = new Set(), list = [];
+    blocks.forEach(b => { if (b.kind === 'task' && !shown.has(b.task) && !seen.has(b.task)) { seen.add(b.task); list.push({t: b.task, when: fmt(b.start)}); } });
+    tasks.filter(t => !t.done && !isDeferred(t) && !shown.has(t) && !seen.has(t)).forEach(t => list.push({t, when: nw.label}));
+    if (list.length) {
+      h += `<p class="label">En cola · ${list.length}</p>`;
+      list.forEach(({t, when}) => {
+        h += `<div class="qitem glass" style="--c:${colorOf(t)}" onclick="editTask(${t.id})"><div class="v"></div><div class="tx">
+          <h4>${esc(t.title)}</h4><p>${esc(when)} · ${dur(Math.round(t.remaining))} · ${labelOf(t)}</p></div>
+          <button class="up" onclick="event.stopPropagation();priorizar(${t.id})">▲ Ahora</button></div>`;
+      });
+    }
   }
 
   if (lastKey && key !== lastKey && key.startsWith('m')) {
@@ -1278,6 +1301,19 @@ function posponer() {
   t.postponed = (t.postponed || 0) + 1;
   anchor = now(); render();
   toast(`⤵ ${t.title} quedó al final · sigue: ${cur.title}`);
+}
+
+/* Pasa una tarea de la cola a ser la actual (la que estabas haciendo queda segunda) */
+function priorizar(id) {
+  const t = tasks.find(x => x.id === id);
+  if (!t || t.done || t === cur) return;
+  pauseCur();
+  const idx = tasks.indexOf(cur);
+  tasks.splice(tasks.indexOf(t), 1);
+  tasks.splice(idx >= 0 ? tasks.indexOf(cur) : 0, 0, t);
+  delete t.after;
+  anchor = now(); render(); scrollTo({top: 0, behavior: 'smooth'});
+  toast(`▲ Ahora: ${t.title}`);
 }
 
 function plus15() {
@@ -2536,7 +2572,7 @@ document.addEventListener('visibilitychange', async () => {
 setInterval(render, 15000);
 
 /* Funciones usadas desde el HTML */
-Object.assign(window, {exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
+Object.assign(window, {priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
 </script>
 </body>
 </html>
