@@ -5,6 +5,7 @@
 //  - /plan  → "Armar mi día" con IA (opcional): Gemini (gratis) o Claude.
 //  - /chat  → el chat de la app: entiende lo que escribes y lo convierte en tareas y reuniones.
 //  - /summary → resumen semanal (para compartir + lectura personal).
+//  - /salud, /salud-plan, /salud-summary → modo Salud: chat, rutina de gimnasio y lectura semanal.
 //  - /test  → manda un aviso de prueba (necesita ?key=TEST_KEY).
 //  - /run   → corre la revisión de avisos a mano (necesita ?key=TEST_KEY).
 //
@@ -43,14 +44,15 @@ export default {
         return json(r, 200, cors);
       }
 
-      if (['/plan', '/chat', '/summary'].includes(url.pathname) && req.method === 'POST') {
+      if (['/plan', '/chat', '/summary', '/salud', '/salud-plan', '/salud-summary'].includes(url.pathname) && req.method === 'POST') {
         const sa = JSON.parse(env.FIREBASE_SA);
         const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
         const user = await verifyIdToken(bearer, sa.project_id);
         if (env.ALLOWED_UID && user.sub !== env.ALLOWED_UID) return json({error: 'no autorizado'}, 403, cors);
         if (!env.GEMINI_API_KEY && !env.ANTHROPIC_API_KEY) return json({error: 'IA no configurada'}, 501, cors);
         const body = await req.json();
-        const out = url.pathname === '/plan' ? await aiPlan(env, body) : url.pathname === '/summary' ? await aiSummary(env, body) : await aiChat(env, body);
+        const routes = {'/plan': aiPlan, '/summary': aiSummary, '/chat': aiChat, '/salud': aiHealthChat, '/salud-plan': aiHealthPlan, '/salud-summary': aiHealthSummary};
+        const out = await routes[url.pathname](env, body);
         return json(out, 200, cors);
       }
 
@@ -249,8 +251,8 @@ Cómo llenar la respuesta:
 Responde SOLO con JSON válido con esta forma (listas vacías si no hay nada):
 {"reply":"","add_tasks":[{"title":"","minutes":30,"priority":2,"urgent":false,"date":null,"weekly":false}],"add_meetings":[{"title":"","date":"YYYY-MM-DD","time":"HH:MM","minutes":30,"weekly":false}],"update_tasks":[{"id":1,"priority":1}],"complete_tasks":[1],"delete_tasks":[],"update_meetings":[{"id":1,"time":"HH:MM"}],"delete_meetings":[],"add_routines":[{"title":"","minutes":60,"days":[1,2,3]}],"update_routines":[],"delete_routines":[],"plan_day":false}`;
 
-async function askAI(env, system, body, schema) {
-  const text = env.GEMINI_API_KEY ? await askGemini(env, body, system, schema) : await askClaude(env, body, system);
+async function askAI(env, system, body, schema, maxTokens) {
+  const text = env.GEMINI_API_KEY ? await askGemini(env, body, system, schema, maxTokens) : await askClaude(env, body, system, maxTokens);
   const m = text.match(/\{[\s\S]*\}/);
   if (!m) throw new Error('IA respondió sin JSON');
   return JSON.parse(m[0]);
@@ -361,7 +363,7 @@ async function aiSummary(env, body) {
   return {resumen: String(out.resumen || ''), logros: arr(out.logros), lectura: arr(out.lectura), recomendaciones: arr(out.recomendaciones)};
 }
 
-async function askGemini(env, body, system, schema) {
+async function askGemini(env, body, system, schema, maxTokens) {
   const model = (env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST',
@@ -369,7 +371,7 @@ async function askGemini(env, body, system, schema) {
     body: JSON.stringify({
       systemInstruction: {parts: [{text: system || SYSTEM}]},
       contents: [{role: 'user', parts: [{text: JSON.stringify(body)}]}],
-      generationConfig: {responseMimeType: 'application/json', temperature: 0.3, maxOutputTokens: 4096, ...(schema ? {responseSchema: schema} : {})},
+      generationConfig: {responseMimeType: 'application/json', temperature: 0.3, maxOutputTokens: maxTokens || 4096, ...(schema ? {responseSchema: schema} : {})},
     }),
   });
   const j = await r.json();
@@ -378,13 +380,13 @@ async function askGemini(env, body, system, schema) {
   return parts.map(p => p.text || '').join('');
 }
 
-async function askClaude(env, body, system) {
+async function askClaude(env, body, system, maxTokens) {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
     body: JSON.stringify({
       model: env.AI_MODEL || 'claude-haiku-5-5',
-      max_tokens: 3000,
+      max_tokens: maxTokens || 3000,
       system: system || SYSTEM,
       messages: [{role: 'user', content: JSON.stringify(body)}],
     }),
@@ -392,6 +394,96 @@ async function askClaude(env, body, system) {
   const j = await r.json();
   if (!r.ok) throw new Error('Claude: ' + JSON.stringify(j.error || j));
   return (j.content || []).map(c => c.text || '').join('');
+}
+
+/* ------------------------- SALUD ------------------------- */
+
+const HEALTH_CHAT_SYSTEM = `Eres "Salud", el asistente personal de salud física del usuario, en Chile. Hablas en español chileno, cercano y breve (1 o 2 frases).
+Recibes su mensaje, el historial reciente, la fecha y hora actual, los días cercanos con su fecha, su horario de entrenamiento, su perfil, su rutina actual y sus registros recientes.
+Convierte lo que dice en registros:
+- workouts: entrenamientos de gimnasio o fuerza. date (YYYY-MM-DD), routine (nombre de la rutina si corresponde, si no "Entrenamiento"), minutes, exercises con name, sets, reps y weight en kg (0 si es con peso corporal).
+- activities: fútbol, caminata, bici, trote u otra actividad: type ("Fútbol", "Caminata", "Bici", "Trote" u "Otro"), minutes, date, note breve.
+- weights: peso corporal {date, kg}.
+- notes: otra cosa relevante para su salud física (sueño, dolor, energía, alimentación, lesiones): {date, text} breve, en sus palabras.
+- schedule: solo si cambia sus días. gym = lista de días (0 domingo, 1 lunes, 2 martes, 3 miércoles, 4 jueves, 5 viernes, 6 sábado); football = día o null. Si no cambia nada, schedule = null.
+- profile: solo si dice estatura, objetivo o algo para considerar en la rutina: {heightCm, goal, notes}. Si no, null.
+- make_plan = true si pide una rutina nueva, cambiar la rutina, o si cambió la cantidad de días de gimnasio.
+- Si pega un registro largo de otro chat, extrae TODO con sus fechas para armar el historial.
+- Si dice "ayer", "el sábado", etc., usa la lista de días para la fecha correcta.
+- Preguntas ("¿qué me toca hoy?", "¿cuánto he bajado?", "¿cómo voy?") → responde con los datos, sin registros.
+- No des diagnósticos médicos. Si menciona dolor fuerte, persistente, o algo preocupante, sugiere consultar a un profesional de salud.
+- reply NUNCA vacío; confirma corto lo que registraste.
+Responde SOLO con JSON válido: {"reply":"","workouts":[],"activities":[],"weights":[],"notes":[],"schedule":null,"profile":null,"make_plan":false}`;
+
+const HEALTH_CHAT_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    reply: {type: 'STRING'},
+    workouts: {type: 'ARRAY', items: {type: 'OBJECT', properties: {
+      date: {type: 'STRING'}, routine: {type: 'STRING'}, minutes: {type: 'INTEGER'},
+      exercises: {type: 'ARRAY', items: {type: 'OBJECT', properties: {name: {type: 'STRING'}, sets: {type: 'INTEGER'}, reps: {type: 'INTEGER'}, weight: {type: 'NUMBER'}}, required: ['name', 'sets', 'reps', 'weight']}},
+    }, required: ['date', 'routine', 'minutes', 'exercises']}},
+    activities: {type: 'ARRAY', items: {type: 'OBJECT', properties: {date: {type: 'STRING'}, type: {type: 'STRING'}, minutes: {type: 'INTEGER'}, note: {type: 'STRING'}}, required: ['date', 'type', 'minutes']}},
+    weights: {type: 'ARRAY', items: {type: 'OBJECT', properties: {date: {type: 'STRING'}, kg: {type: 'NUMBER'}}, required: ['date', 'kg']}},
+    notes: {type: 'ARRAY', items: {type: 'OBJECT', properties: {date: {type: 'STRING'}, text: {type: 'STRING'}}, required: ['date', 'text']}},
+    schedule: {type: 'OBJECT', nullable: true, properties: {gym: {type: 'ARRAY', items: {type: 'INTEGER'}}, football: {type: 'INTEGER', nullable: true}}},
+    profile: {type: 'OBJECT', nullable: true, properties: {heightCm: {type: 'INTEGER'}, goal: {type: 'STRING'}, notes: {type: 'STRING'}}},
+    make_plan: {type: 'BOOLEAN'},
+  },
+  required: ['reply', 'workouts', 'activities', 'weights', 'notes', 'make_plan'],
+};
+
+async function aiHealthChat(env, body) {
+  const out = await askAI(env, HEALTH_CHAT_SYSTEM, body, HEALTH_CHAT_SCHEMA, 8192);
+  console.log('salud', JSON.stringify({mensaje: String(body.mensaje || '').slice(0, 200), w: (out.workouts || []).length, a: (out.activities || []).length, p: (out.weights || []).length}));
+  return out;
+}
+
+const HEALTH_PLAN_SYSTEM = `Eres un preparador físico. Diseña la rutina de gimnasio de esta persona según su perfil, objetivo, días de gimnasio por semana, notas y entrenamientos recientes.
+Enfoque: rendir mejor en el fútbol (potencia de piernas, aceleración, resistencia, estabilidad de core y rodilla, prevención de lesiones) y bajar grasa. Progresivo y seguro para alguien que está retomando.
+- 1 día por semana: UNA rutina de cuerpo completo.
+- 2 días: dos rutinas complementarias (A y B).
+- 3 o más: una rutina por día.
+Cada rutina: 5 a 7 ejercicios y al final un bloque de acondicionamiento (por ejemplo intervalos en bicicleta o trote).
+Usa máquinas y pesos libres comunes de un gimnasio comercial y respeta las notas (por ejemplo, si no hay una máquina, usa una alternativa).
+Para cada ejercicio: name, sets (número), reps (texto: "10-12", "8", "30 s"), rest (texto: "60 s"), note (técnica o cómo progresar, una frase).
+Para cada rutina: name (ej. "Día A · Piernas y potencia"), focus (frase corta), sore (zonas donde es normal sentir dolor muscular al día siguiente).
+tips: 3 consejos breves de progresión, descanso y hábitos (sin cifras de dieta).
+Español chileno, claro. Responde SOLO con JSON válido.`;
+
+const HEALTH_PLAN_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    routines: {type: 'ARRAY', items: {type: 'OBJECT', properties: {
+      name: {type: 'STRING'}, focus: {type: 'STRING'}, sore: {type: 'STRING'},
+      exercises: {type: 'ARRAY', items: {type: 'OBJECT', properties: {name: {type: 'STRING'}, sets: {type: 'INTEGER'}, reps: {type: 'STRING'}, rest: {type: 'STRING'}, note: {type: 'STRING'}}, required: ['name', 'sets', 'reps', 'rest', 'note']}},
+    }, required: ['name', 'focus', 'sore', 'exercises']}},
+    tips: {type: 'ARRAY', items: {type: 'STRING'}},
+  },
+  required: ['routines', 'tips'],
+};
+
+async function aiHealthPlan(env, body) {
+  const out = await askAI(env, HEALTH_PLAN_SYSTEM, body, HEALTH_PLAN_SCHEMA, 8192);
+  if (!Array.isArray(out.routines) || !out.routines.length) throw new Error('la IA no mandó rutinas');
+  return {routines: out.routines.slice(0, 7), tips: (out.tips || []).slice(0, 5)};
+}
+
+const HEALTH_SUMMARY_SYSTEM = `Eres el asistente de salud física de esta persona. Recibes los registros de una semana (entrenamientos con cargas, actividades como fútbol, peso corporal y notas), su plan y su objetivo.
+Entrega:
+- resumen: 2 o 3 frases sobre cómo fue la semana.
+- lectura: 2 a 5 observaciones honestas con números: constancia frente al plan, progreso de cargas, minutos activos, evolución del peso, descanso o molestias mencionadas.
+- recomendaciones: 1 a 3 sugerencias concretas para la próxima semana.
+Sin diagnósticos médicos; si hay molestias persistentes, sugiere consultar a un profesional. Si hay pocos datos, dilo con naturalidad. Español chileno cercano. Responde SOLO con JSON válido.`;
+
+async function aiHealthSummary(env, body) {
+  const out = await askAI(env, HEALTH_SUMMARY_SYSTEM, body, {
+    type: 'OBJECT',
+    properties: {resumen: {type: 'STRING'}, lectura: {type: 'ARRAY', items: {type: 'STRING'}}, recomendaciones: {type: 'ARRAY', items: {type: 'STRING'}}},
+    required: ['resumen', 'lectura', 'recomendaciones'],
+  });
+  const arr = x => (Array.isArray(x) ? x.map(String).slice(0, 6) : []);
+  return {resumen: String(out.resumen || ''), lectura: arr(out.lectura), recomendaciones: arr(out.recomendaciones)};
 }
 
 /* ------------------------- utilidades ------------------------- */
