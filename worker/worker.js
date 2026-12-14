@@ -5,7 +5,7 @@
 //  - /plan  → "Armar mi día" con IA (opcional): Gemini (gratis) o Claude.
 //  - /chat  → el chat de la app: entiende lo que escribes y lo convierte en tareas y reuniones.
 //  - /summary → resumen semanal (para compartir + lectura personal).
-//  - /salud, /salud-plan, /salud-summary → modo Salud: chat, rutina de gimnasio y lectura semanal.
+//  - /salud, /salud-today, /salud-summary → modo Salud: chat, rutina del día (con tus ejercicios) y lectura semanal.
 //  - /test  → manda un aviso de prueba (necesita ?key=TEST_KEY).
 //  - /run   → corre la revisión de avisos a mano (necesita ?key=TEST_KEY).
 //
@@ -44,14 +44,14 @@ export default {
         return json(r, 200, cors);
       }
 
-      if (['/plan', '/chat', '/summary', '/salud', '/salud-plan', '/salud-summary'].includes(url.pathname) && req.method === 'POST') {
+      if (['/plan', '/chat', '/summary', '/salud', '/salud-plan', '/salud-today', '/salud-summary'].includes(url.pathname) && req.method === 'POST') {
         const sa = JSON.parse(env.FIREBASE_SA);
         const bearer = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
         const user = await verifyIdToken(bearer, sa.project_id);
         if (env.ALLOWED_UID && user.sub !== env.ALLOWED_UID) return json({error: 'no autorizado'}, 403, cors);
         if (!env.GEMINI_API_KEY && !env.ANTHROPIC_API_KEY) return json({error: 'IA no configurada'}, 501, cors);
         const body = await req.json();
-        const routes = {'/plan': aiPlan, '/summary': aiSummary, '/chat': aiChat, '/salud': aiHealthChat, '/salud-plan': aiHealthPlan, '/salud-summary': aiHealthSummary};
+        const routes = {'/plan': aiPlan, '/summary': aiSummary, '/chat': aiChat, '/salud': aiHealthChat, '/salud-plan': aiHealthPlan, '/salud-today': aiHealthToday, '/salud-summary': aiHealthSummary};
         const out = await routes[url.pathname](env, body);
         return json(out, 200, cors);
       }
@@ -407,13 +407,15 @@ Convierte lo que dice en registros:
 - notes: otra cosa relevante para su salud física (sueño, dolor, energía, alimentación, lesiones): {date, text} breve, en sus palabras.
 - schedule: solo si cambia sus días. gym = lista de días (0 domingo, 1 lunes, 2 martes, 3 miércoles, 4 jueves, 5 viernes, 6 sábado); football = día o null. Si no cambia nada, schedule = null.
 - profile: solo si dice estatura, objetivo o algo para considerar en la rutina: {heightCm, goal, notes}. Si no, null.
-- make_plan = true si pide una rutina nueva, cambiar la rutina, o si cambió la cantidad de días de gimnasio.
+- make_today = true si dice que hoy va al gimnasio o pide la rutina de hoy ("hoy voy al gym", "¿qué hago hoy en el gym?", "dame otra rutina").
+- bike_days: fechas (YYYY-MM-DD) en que fue en bicicleta al trabajo ("hoy fui en bici", "esta semana fui lunes y martes en bici"). La app registra sola la distancia de ida y vuelta; NO lo pongas también en activities.
+- library_add / library_remove: ejercicios que quiere agregar o quitar de "mis ejercicios" (su lista personal). Nombres claros, uno por elemento.
 - Si pega un registro largo de otro chat, extrae TODO con sus fechas para armar el historial.
 - Si dice "ayer", "el sábado", etc., usa la lista de días para la fecha correcta.
 - Preguntas ("¿qué me toca hoy?", "¿cuánto he bajado?", "¿cómo voy?") → responde con los datos, sin registros.
 - No des diagnósticos médicos. Si menciona dolor fuerte, persistente, o algo preocupante, sugiere consultar a un profesional de salud.
 - reply NUNCA vacío; confirma corto lo que registraste.
-Responde SOLO con JSON válido: {"reply":"","workouts":[],"activities":[],"weights":[],"notes":[],"schedule":null,"profile":null,"make_plan":false}`;
+Responde SOLO con JSON válido: {"reply":"","workouts":[],"activities":[],"weights":[],"notes":[],"schedule":null,"profile":null,"make_today":false,"bike_days":[],"library_add":[],"library_remove":[]}`;
 
 const HEALTH_CHAT_SCHEMA = {
   type: 'OBJECT',
@@ -428,9 +430,12 @@ const HEALTH_CHAT_SCHEMA = {
     notes: {type: 'ARRAY', items: {type: 'OBJECT', properties: {date: {type: 'STRING'}, text: {type: 'STRING'}}, required: ['date', 'text']}},
     schedule: {type: 'OBJECT', nullable: true, properties: {gym: {type: 'ARRAY', items: {type: 'INTEGER'}}, football: {type: 'INTEGER', nullable: true}}},
     profile: {type: 'OBJECT', nullable: true, properties: {heightCm: {type: 'INTEGER'}, goal: {type: 'STRING'}, notes: {type: 'STRING'}}},
-    make_plan: {type: 'BOOLEAN'},
+    make_today: {type: 'BOOLEAN'},
+    bike_days: {type: 'ARRAY', items: {type: 'STRING'}},
+    library_add: {type: 'ARRAY', items: {type: 'STRING'}},
+    library_remove: {type: 'ARRAY', items: {type: 'STRING'}},
   },
-  required: ['reply', 'workouts', 'activities', 'weights', 'notes', 'make_plan'],
+  required: ['reply', 'workouts', 'activities', 'weights', 'notes', 'make_today', 'bike_days', 'library_add', 'library_remove'],
 };
 
 async function aiHealthChat(env, body) {
@@ -467,6 +472,32 @@ async function aiHealthPlan(env, body) {
   const out = await askAI(env, HEALTH_PLAN_SYSTEM, body, HEALTH_PLAN_SCHEMA, 8192);
   if (!Array.isArray(out.routines) || !out.routines.length) throw new Error('la IA no mandó rutinas');
   return {routines: out.routines.slice(0, 7), tips: (out.tips || []).slice(0, 5)};
+}
+
+const HEALTH_TODAY_SYSTEM = `Eres un preparador físico. Arma la rutina de gimnasio de HOY para esta persona.
+Reglas:
+- Si "biblioteca" (sus ejercicios) tiene elementos, usa SOLO ejercicios de esa lista, con el mismo nombre que aparece ahí. No inventes otros.
+- Si la biblioteca está vacía, elige ejercicios comunes de un gimnasio comercial.
+- Elige entre 5 y 7 ejercicios según lo que le conviene HOY: equilibra con lo que entrenó en los últimos entrenamientos (no repitas el mismo foco si fue hace poco), considera si jugó fútbol o anduvo mucho en bici en los últimos días (no cargues piernas al máximo justo después) y sus notas o molestias recientes (evita lo que pueda empeorarlas).
+- Objetivo: rendir mejor en el fútbol y bajar grasa. Progresivo y seguro.
+- Si hay "rutinaDescartada", arma una distinta.
+- Para cada ejercicio: name, sets (número), reps (texto: "10-12", "8", "30 s"), rest (texto: "60 s"), note (técnica o cómo progresar, una frase).
+- name: nombre corto de la rutina (ej. "Piernas y core"), focus: frase corta, sore: zonas donde es normal sentir dolor muscular mañana, why: una frase de por qué elegiste esto hoy.
+Español chileno. Responde SOLO con JSON válido.`;
+
+const HEALTH_TODAY_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    name: {type: 'STRING'}, focus: {type: 'STRING'}, sore: {type: 'STRING'}, why: {type: 'STRING'},
+    exercises: {type: 'ARRAY', items: {type: 'OBJECT', properties: {name: {type: 'STRING'}, sets: {type: 'INTEGER'}, reps: {type: 'STRING'}, rest: {type: 'STRING'}, note: {type: 'STRING'}}, required: ['name', 'sets', 'reps', 'rest', 'note']}},
+  },
+  required: ['name', 'focus', 'sore', 'why', 'exercises'],
+};
+
+async function aiHealthToday(env, body) {
+  const out = await askAI(env, HEALTH_TODAY_SYSTEM, body, HEALTH_TODAY_SCHEMA, 4096);
+  if (!Array.isArray(out.exercises) || !out.exercises.length) throw new Error('la IA no mandó ejercicios');
+  return {name: String(out.name || 'Rutina de hoy'), focus: String(out.focus || ''), sore: String(out.sore || ''), why: String(out.why || ''), exercises: out.exercises.slice(0, 8)};
 }
 
 const HEALTH_SUMMARY_SYSTEM = `Eres el asistente de salud física de esta persona. Recibes los registros de una semana (entrenamientos con cargas, actividades como fútbol, peso corporal y notas), su plan y su objetivo.
