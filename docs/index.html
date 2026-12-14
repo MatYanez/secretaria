@@ -154,6 +154,16 @@ body.salud .wide.cyan{background:rgba(46,230,197,.16);border-color:rgba(46,230,1
 .ex.done h4{opacity:.65}
 .ex h4{font-size:18px;font-weight:700}
 .ex p{font-size:14px;color:var(--mut);font-weight:600;margin-top:2px}
+.excard{border-radius:24px;overflow:hidden;margin-top:12px;cursor:pointer;position:relative;padding:0}
+.excard .eimg{width:100%;height:200px;object-fit:contain;background:#fff;display:block}
+.excard .eph{height:96px;display:grid;place-items:center;font-size:40px;background:rgba(255,255,255,.06)}
+.excard .exb{padding:14px 18px 16px}
+.excard h4{font-size:20px;font-weight:800;line-height:1.2}
+.excard p{font-size:15px;color:var(--mut);font-weight:600;margin-top:4px}
+.excard .reg{color:var(--gym);font-weight:800}
+.excard .num{position:absolute;top:10px;left:10px;min-width:32px;height:32px;padding:0 8px;border-radius:16px;background:rgba(11,11,13,.75);color:#fff;font-weight:800;font-size:15px;display:grid;place-items:center;backdrop-filter:blur(8px)}
+.excard .ok{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;background:var(--gym);color:#0b0b0d;font-weight:900;display:grid;place-items:center;box-shadow:0 0 16px var(--gym)}
+.excard.done .eimg{opacity:.6}
 .spark{width:100%;height:60px;margin-top:8px;display:block}
 .hcard{border-radius:24px;padding:16px 18px;margin-top:12px}
 .hrow{display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -1987,8 +1997,29 @@ const dayName = day => { const n = DAYS[dayDate(day).getDay()]; return n[0].toUp
 function routineFor(day) {
   const done = workoutOn(day);
   if (done && done.plan) return done.plan;
+  if (done) return {name: done.routine || 'Entrenamiento', exercises: (done.exercises || []).map(e => ({name: e.name, sets: e.sets, reps: e.reps}))};
+  if (H.session && H.session.day === day) return H.session.plan;
   if (H.today && H.today.day === day) return H.today.routine;
   return null;
+}
+/* lo registrado de cada ejercicio ese día (entreno guardado o sesión en curso) */
+function exDone(day, i, name) {
+  const wo = workoutOn(day);
+  if (wo) return (wo.exercises || []).find(x => normName(x.name) === normName(name)) || null;
+  if (H.session && H.session.day === day) return H.session.done[i] || null;
+  return null;
+}
+function exCards(day) {
+  const r = routineFor(day); if (!r) return '';
+  return r.exercises.map((e, i) => {
+    const d = exDone(day, i, e.name), it = libFind(e.name), last = d ? null : lastTimeOf(e.name);
+    return `<div class="excard glass ${d ? 'done' : ''}" onclick="exOpen('${day}',${i})">
+      ${it && it.img ? `<img class="eimg" src="${esc(it.img)}" alt="" loading="lazy">` : '<div class="eph">🏋️</div>'}
+      <span class="num">${i + 1}</span>${d ? '<span class="ok">✓</span>' : ''}
+      <div class="exb"><h4>${esc(e.name)}</h4>
+      ${d ? `<p class="reg">${d.sets} × ${d.reps}${d.weight ? ' · ' + kg(d.weight) + ' kg' : ''}</p>`
+          : `<p>${e.sets} × ${esc(String(e.reps))}${e.rest ? ' · descanso ' + esc(String(e.rest)) : ''}${last && last.weight ? ' · últ. ' + kg(last.weight) + ' kg' : ''}</p>`}</div></div>`;
+  }).join('');
 }
 function lastWeightOf(name) {
   const nm = (name || '').toLowerCase();
@@ -2019,39 +2050,20 @@ function hRenderAhora() {
   const y = new Date(N); y.setDate(y.getDate() - 1);
   let h = `<p class="date top">${fecha(N)} · ${fmt(N)}</p>`;
 
-  if (H.session) {
-    const r = H.session.plan;
-    const nDone = Object.keys(H.session.done).length, nAll = r ? r.exercises.length : 0;
-    h += `<div class="hero-wrap" style="--c:var(--gym)"><div class="glow"></div><div class="hero glass" style="cursor:default">
-      <div class="hero-top"><span class="chip"><i></i>Entrenando</span><button class="mini" onclick="cancelSession()">Cancelar</button></div>
-      <h2>${esc(r.name)}</h2><p class="range">${nDone} de ${nAll} ejercicios · desde las ${fmt(new Date(H.session.start))}</p>
-      <div class="bar" style="margin-top:16px"><div style="width:${nAll ? nDone / nAll * 100 : 0}%"></div></div></div></div>`;
-    r.exercises.forEach((e, i) => {
-      const d = H.session.done[i], lw = lastWeightOf(e.name);
-      h += `<div class="ex glass ${d ? 'done' : ''}" onclick="exSheet(${i})"><span class="chk">${d ? '✓' : ''}</span>${thumbOf(e.name)}<div><h4>${esc(e.name)}</h4>
-        <p>${d ? `${d.sets} × ${d.reps}${d.weight ? ' · ' + kg(d.weight) + ' kg' : ''}` : `${e.sets} × ${esc(String(e.reps))} · descanso ${esc(String(e.rest || '60 s'))}${lw ? ' · últ. ' + kg(lw) + ' kg' : ''}`}</p>
-        ${!d && e.note ? `<p style="margin-top:4px">${esc(e.note)}</p>` : ''}</div></div>`;
-    });
-    const nextI = r.exercises.findIndex((e, i) => !H.session.done[i]);
-    if (nextI >= 0) h += `<button class="btn primary" style="width:100%;--c:var(--gym);margin-top:10px" onclick="exSheet(${nextI})">▶ Siguiente: ${esc(r.exercises[nextI].name)}</button>`;
-    h += `<button class="btn ${nextI >= 0 ? 'glass' : 'primary'}" style="width:100%;--c:var(--gym);margin-top:8px" onclick="finishSession()">✓ Terminar entrenamiento</button>`;
-    $('#v-sahora').innerHTML = h; return;
-  }
-
   const r = routineFor(today);
-  if (wo) {
+  if (r) {
+    const nAll = r.exercises.length, nDone = r.exercises.filter((e, k) => exDone(today, k, e.name)).length;
+    const chip = wo ? 'Hecho hoy' : H.session ? 'Entrenando' : 'Rutina de hoy';
+    const btn = wo ? '' : H.session ? `<button class="mini" onclick="cancelSession()">Cancelar</button>` : `<button class="mini" onclick="hMakeToday()">${hPlanBusy ? '…' : '↻ Otra'}</button>`;
     h += `<div class="hero-wrap" style="--c:var(--gym)"><div class="glow"></div><div class="hero glass" style="cursor:default">
-      <div class="hero-top"><span class="chip"><i></i>Hecho hoy</span></div>
-      <h2>${esc(wo.routine || 'Entrenamiento')} ✓</h2><p class="range">${wo.minutes || 0} min · ${(wo.exercises || []).length} ${(wo.exercises || []).length === 1 ? 'ejercicio' : 'ejercicios'}</p></div></div>`;
-    if (H.sore && H.sore.day === today && H.sore.text) h += `<div class="insight" style="margin-top:12px"><small>MAÑANA ES NORMAL SENTIR</small>${esc(H.sore.text)}</div>`;
-  } else if (r) {
-    h += `<div class="hero-wrap" style="--c:var(--gym)"><div class="glow"></div><div class="hero glass" style="cursor:default">
-      <div class="hero-top"><span class="chip"><i></i>Rutina de hoy</span><button class="mini" onclick="hMakeToday()">${hPlanBusy ? '…' : '↻ Otra'}</button></div>
-      <h2>${esc(r.name)}</h2><p class="range">${esc(r.focus || '')}</p>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">${r.exercises.map(e => thumbOf(e.name)).join('')}</div>
-      <p class="hint" style="margin:10px 0 0">${r.exercises.map(e => esc(e.name)).join(' · ')}</p>
-      ${r.why ? `<p class="hint" style="margin:8px 0 0">✦ ${esc(r.why)}</p>` : ''}
-      <div class="actions" style="padding-top:18px"><button class="btn primary" onclick="startSession()">▶ Empezar</button></div></div></div>`;
+      <div class="hero-top"><span class="chip"><i></i>${chip}</span>${btn}</div>
+      <h2>${esc(r.name)}${wo ? ' ✓' : ''}</h2><p class="range">${wo ? `${wo.minutes || 0} min · ` : ''}${nDone} de ${nAll} ejercicios${r.focus && !wo ? ' · ' + esc(r.focus) : ''}</p>
+      <div class="bar" style="margin-top:16px"><div style="width:${nAll ? nDone / nAll * 100 : 0}%"></div></div>
+      ${r.why && !wo && !H.session ? `<p class="hint" style="margin:12px 0 0">✦ ${esc(r.why)}</p>` : ''}</div></div>`;
+    if (wo && H.sore && H.sore.day === today && H.sore.text) h += `<div class="insight" style="margin-top:12px"><small>MAÑANA ES NORMAL SENTIR</small>${esc(H.sore.text)}</div>`;
+    h += `<p class="hint" style="margin:14px 4px 0">${wo ? 'Toca un ejercicio para corregir lo registrado.' : 'Toca cada ejercicio para registrar peso y repeticiones.'}</p>`;
+    h += exCards(today);
+    if (H.session && nDone) h += `<button class="btn primary" style="width:100%;--c:var(--gym);margin-top:14px" onclick="finishSession()">✓ Terminar entrenamiento</button>`;
   } else if (types.includes('gym')) {
     h += `<div class="hero-wrap" style="--c:var(--gym)"><div class="glow"></div><div class="hero glass" style="cursor:default">
       <div class="hero-top"><span class="chip"><i></i>Hoy toca gimnasio</span></div>
@@ -2087,7 +2099,7 @@ function hWeek() { const d = dayDate(isoDay(now())); d.setDate(d.getDate() - ((d
 function hRenderDia() {
   const N = now(), today = isoDay(N), days = hWeek();
   if (!hSel || !days.includes(hSel)) hSel = today;
-  const types = hTypes(hSel), logs = hLogsOn(hSel), r = types.includes('gym') ? routineFor(hSel) : null;
+  const types = hTypes(hSel), logs = hLogsOn(hSel).filter(l => l.t !== 'workout'), r = routineFor(hSel);
   let h = `<p class="date">${dayDate(hSel).toLocaleDateString('es-CL', {day: 'numeric', month: 'long'})}</p>
     <div class="head"><h1>${hSel === today ? 'Hoy' : dayName(hSel)}</h1><div class="head-btns"><button class="round" onclick="hHistory()" aria-label="Historial">🗂</button><button class="round" onclick="hCfg()" aria-label="Ajustes">⚙︎</button></div></div>
     ${modeSw()}
@@ -2099,7 +2111,8 @@ function hRenderDia() {
 
   h += `<p class="label">Plan</p>`;
   if (!types.length && !r) h += `<p class="hint">Descanso. Si te mueves, regístralo como actividad.</p>`;
-  if (r) h += `<div class="item glass" style="--c:var(--gym);cursor:default"><span class="dot"></span><div><h4>🏋️ ${esc(r.name)}${workoutOn(hSel) ? ' ✓' : ''}</h4><p>${r.exercises.map(e => esc(e.name)).join(' · ')}</p></div></div>`;
+  if (r) h += `<div class="item glass" style="--c:var(--gym);cursor:default"><span class="dot"></span><div><h4>🏋️ ${esc(r.name)}${workoutOn(hSel) ? ' ✓' : ''}</h4><p>${workoutOn(hSel) ? `${workoutOn(hSel).minutes || 0} min · ` : ''}${r.exercises.length} ejercicios</p></div></div>` + exCards(hSel)
+    + (workoutOn(hSel) ? `<button class="textbtn" style="color:var(--mut)" onclick="logSheet(${workoutOn(hSel).id})">Borrar este entrenamiento</button>` : '');
   else if (types.includes('gym')) h += `<div class="item glass" style="--c:var(--gym);cursor:default"><span class="dot"></span><div><h4>🏋️ Gimnasio</h4><p>${hSel === today ? 'Pide tu rutina en Ahora' : 'La rutina se arma ese día con tus ejercicios'}</p></div></div>`;
   if (types.includes('futbol')) h += `<div class="item glass" style="--c:var(--fut);margin-top:8px;cursor:default"><span class="dot"></span><div><h4>⚽ Fútbol</h4><p>Partido semanal</p></div></div>`;
 
@@ -2107,7 +2120,7 @@ function hRenderDia() {
   if (!logs.length) h += `<p class="hint">${hSel > today ? 'Aún no llega este día.' : 'Nada registrado este día.'}</p>`;
   logs.forEach(l => { const x = logLine(l); h += `<div class="item glass" style="--c:${x.c};margin-bottom:8px" onclick="logSheet(${l.id})"><span class="dot"></span><div><h4>${x.i} ${esc(x.title)}</h4><p>${esc(x.sub)}</p></div></div>`; });
 
-  h += `<button class="plan-btn s" style="margin-top:22px" onclick="libSheet()">📋 Mis ejercicios (${H.library.length})</button>`;
+  h += `<button class="plan-btn s" style="margin-top:22px" onclick="libSheet()">📋 Mis ejercicios (${libItems().length})</button>`;
   $('#v-sdia').innerHTML = h;
 }
 
@@ -2130,43 +2143,51 @@ function setMode(m) {
 /* ---- entrenamiento ---- */
 function startSession() {
   const today = isoDay(now()), r = routineFor(today);
-  if (!r) return;
+  if (!r || H.session) return;
   H.session = {day: today, plan: r, start: Date.now(), done: {}};
-  render(); exSheet(0);
 }
 function cancelSession() { H.session = null; render(); toast('Entrenamiento cancelado'); }
 
 function hsOpen(html, tall) { $('#hsBody').innerHTML = html; $('#hs').classList.toggle('tall', !!tall); showSheet('#hs'); }
 
-function exSheet(i) {
-  const ex = H.session.plan.exercises, e = ex[i];
-  const d = H.session.done[i] || {}, last = lastTimeOf(e.name);
+function exSheet(i) { exOpen(isoDay(now()), i); }
+function exOpen(day, i) {
+  const r = routineFor(day); if (!r) return;
+  const e = r.exercises[i], d = exDone(day, i, e.name) || {}, last = lastTimeOf(e.name), future = day > isoDay(now());
   const w = d.weight ?? (last && last.weight) ?? '';
-  hsOpen(`<p class="exnum">Ejercicio ${i + 1} de ${ex.length}</p>
+  hsOpen(`<p class="exnum">Ejercicio ${i + 1} de ${r.exercises.length}</p>
     <div class="sheet-head" style="margin-top:4px"><h3>${esc(e.name)}</h3></div>
     ${thumbOf(e.name, 'bigimg')}
-    <p class="para" style="margin:0"><b>${e.sets} × ${esc(String(e.reps))}</b> · descanso ${esc(String(e.rest || '60 s'))}</p>
+    <p class="para" style="margin:0"><b>${e.sets} × ${esc(String(e.reps))}</b>${e.rest ? ' · descanso ' + esc(String(e.rest)) : ''}</p>
     ${e.note ? `<p class="hint" style="margin-top:4px">${esc(e.note)}</p>` : ''}
-    ${last ? `<div class="lasttime">Última vez (${esc(fmtDay(last.day))}): ${last.sets} × ${last.reps}${last.weight ? ' · ' + kg(last.weight) + ' kg' : ''}</div>` : ''}
+    ${last && last.day !== day ? `<div class="lasttime">Última vez (${esc(fmtDay(last.day))}): ${last.sets} × ${last.reps}${last.weight ? ' · ' + kg(last.weight) + ' kg' : ''}</div>` : ''}
+    ${future ? `<p class="hint">Podrás registrarlo ese día.</p>` : `
     <div class="grid3"><div><p class="flabel">Series</p><input type="number" inputmode="numeric" id="exS" value="${d.sets ?? e.sets ?? 3}"></div>
     <div><p class="flabel">Reps</p><input type="number" inputmode="numeric" id="exR" value="${d.reps ?? (parseInt(e.reps) || 10)}"></div>
     <div><p class="flabel">Kg</p><input type="number" inputmode="decimal" step="0.5" id="exW" value="${w}" placeholder="—"></div></div>
-    <button class="btn primary" style="--c:var(--gym)" onclick="exSave(${i})">✓ ${ex.findIndex((x, k) => k !== i && !H.session.done[k]) >= 0 ? 'Hecho · siguiente' : 'Hecho'}</button>
-    <div class="btnrow" style="margin-top:6px">${i > 0 ? `<button class="wide" onclick="exSheet(${i - 1})">‹ Anterior</button>` : ''}${i < ex.length - 1 ? `<button class="wide" onclick="exSheet(${i + 1})">Saltar ›</button>` : ''}</div>
-    ${H.session.done[i] ? `<button class="textbtn" onclick="exUndo(${i})">Desmarcar</button>` : ''}`, true);
+    <button class="btn primary" style="--c:var(--gym)" onclick="exSave('${day}',${i})">✓ Guardar</button>
+    ${d.sets != null ? `<button class="textbtn" onclick="exUndo('${day}',${i})">Quitar registro</button>` : ''}`}`, true);
 }
-function exSave(i) {
+function exSave(day, i) {
   const num = id => parseFloat(String($(id).value).replace(',', '.'));
-  H.session.done[i] = {sets: num('#exS') || 0, reps: num('#exR') || 0, weight: num('#exW') || 0};
-  render();
-  const ex = H.session.plan.exercises;
-  let next = -1;
-  for (let k = 1; k <= ex.length; k++) { const j = (i + k) % ex.length; if (!H.session.done[j]) { next = j; break; } }
-  if (next >= 0) exSheet(next);
-  else { closeAll(); toast('💪 ¡Último listo! Toca "Terminar entrenamiento"'); }
+  const v = {sets: num('#exS') || 0, reps: num('#exR') || 0, weight: num('#exW') || 0};
+  const r = routineFor(day), name = r.exercises[i].name, wo = workoutOn(day);
+  if (wo) {
+    wo.exercises = wo.exercises || [];
+    const k = wo.exercises.findIndex(x => normName(x.name) === normName(name));
+    if (k >= 0) wo.exercises[k] = {name, ...v}; else wo.exercises.push({name, ...v});
+  } else {
+    if (!H.session) startSession();
+    H.session.done[i] = v;
+  }
+  closeAll(); render(); toast(`✓ ${name}${v.weight ? ' · ' + kg(v.weight) + ' kg' : ''}`);
 }
-function exUndo(i) { delete H.session.done[i]; closeAll(); render(); }
-
+function exUndo(day, i) {
+  const r = routineFor(day), name = r.exercises[i].name, wo = workoutOn(day);
+  if (wo) wo.exercises = (wo.exercises || []).filter(x => normName(x.name) !== normName(name));
+  else if (H.session) delete H.session.done[i];
+  closeAll(); render();
+}
 function finishSession() {
   const s = H.session, r = s.plan;
   const ex = Object.entries(s.done).map(([i, v]) => ({name: r.exercises[i].name, ...v}));
@@ -2515,7 +2536,7 @@ document.addEventListener('visibilitychange', async () => {
 setInterval(render, 15000);
 
 /* Funciones usadas desde el HTML */
-Object.assign(window, {libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
+Object.assign(window, {exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
 </script>
 </body>
 </html>
