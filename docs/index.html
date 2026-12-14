@@ -124,6 +124,16 @@ body.salud .modebtn{background:linear-gradient(145deg,rgba(180,243,75,.5),rgba(4
 #modeMenu button.on{background:rgba(255,255,255,.12)}
 .mdot{width:14px;height:14px;border-radius:50%;flex:none}
 
+/* Ejercicios con imagen */
+.thumb{width:56px;height:56px;border-radius:14px;background:#fff;object-fit:contain;flex:none}
+.thumb.ph{display:grid;place-items:center;font-size:24px;background:rgba(255,255,255,.08)}
+.bigimg{width:100%;max-height:260px;object-fit:contain;background:#fff;border-radius:22px;margin:4px 0 12px;display:block}
+.libgrp{margin-top:16px}
+.libitem{display:flex;gap:12px;align-items:center;padding:8px 10px;border-radius:18px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);margin-top:6px}
+.libitem b{font-size:16px;font-weight:700}
+.exnum{font-size:13px;font-weight:800;letter-spacing:.06em;color:var(--gym);text-transform:uppercase}
+.lasttime{border-radius:16px;padding:10px 14px;background:rgba(46,230,197,.1);border:1px solid rgba(46,230,197,.3);font-size:15px;font-weight:600;margin:8px 0 4px}
+
 /* Modo Salud */
 :root{--gym:#2EE6C5;--fut:#B4F34B;--rest:#7EE8A2;--peso:#5AC8FA;--nota:#C7C7CC}
 .modesw{display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);width:max-content;margin:0 0 18px}
@@ -1908,6 +1918,66 @@ function hSave() {
 function hAdd(log) { log.id = H.seq++; log.day = log.day || isoDay(now()); H.logs.push(log); return log; }
 
 const kg = x => String(Math.round(x * 10) / 10).replace('.', ',');
+const LIB_SEED = `# Tren inferior
+Prensa de piernas | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Leg-Press_f7febd5c-75e5-42f4-9bb4-c938969ce293_600x600.png?v=1612138836
+Sentadilla goblet con mancuerna | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Dumbbell-Goblet-Squat_600x600.png?v=1612049778
+Peso muerto rumano | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Barbell-Romanian-Deadlift_34ede1b4-63ac-451d-9536-bbf9942b560c_600x600.png?v=1621162957
+Curl de piernas sentado | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Seated-Leg-Curl_e367789a-bbb3-4144-a926-5a9b42afc278_600x600.png?v=1612139123
+Puente de glúteo a una pierna | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Single-Leg-Glute-Bridge_600x600.png?v=1655224356
+Puente de glúteo con peso corporal | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Bodyweight-Glute-Bridge_600x600.png?v=1655224288
+Abducción de cadera en máquina | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Seated-Hip-Abduction-Machine_600x600.png?v=1656405168
+# Tren superior · espalda
+Jalón con agarre ancho | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Wide-Grip-Pulldown_91fcba9b-47a2-4185-b093-aa542c81c55c_600x600.png?v=1612138105
+Remo en máquina | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Seated-Cable-Row_9470fa48-f0d1-40b1-a980-caee9e6f2e53_600x600.png?v=1612138127
+Jalón dorsal con brazos rectos | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Straight-Arm-Lat-Pulldown_600x600.png?v=1619977498
+# Tren superior · pecho y hombros
+Press de banca inclinado con barra | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Incline-Barbell-Bench-Press_dc0c6279-d038-44f5-a682-54c2a5e2602c_600x600.png?v=1612137944
+Press de banca inclinado con mancuernas | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Incline-Dumbbell-Bench-Press_c2bf89a2-433f-4a8f-9801-67c679980867_600x600.png?v=1612138008
+Press de hombro con mancuernas | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Dumbbell-Shoulder-Press_da0aa742-620a-45f7-9277-78137d38ff28_600x600.png?v=1612138495
+Elevación lateral con mancuernas | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Dumbbell-Lateral-Raise_31c81eee-81c4-4ffe-890d-ee13dd5bbf20_600x600.png?v=1612138523
+Elevaciones posteriores (pájaro) | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Bent-Over-Lateral-Raise_41bd4de4-0370-4e6b-9501-37cdcc26ded4_600x600.png?v=1621163232
+# Tren superior · brazos
+Curl alterno con mancuernas | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Alternating-Dumbbell-Curl_ad879dc4-b4fb-4ca7-b2b1-6e1eb5d78252_600x600.png?v=1612137169
+Curl con cuerda en polea | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Rope-Cable-Curl_6216e254-5f77-462c-9954-ea210fff8a70_600x600.png?v=1612137195
+Extensión de tríceps en polea | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Triceps-Pressdown_e759437b-6200-4b44-b484-14db770024a4_600x600.png?v=1612136845
+Extensión de tríceps en polea con cuerda | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Cable-Rope-Pushdown_600x600.png?v=1612136916
+# Core
+Plancha | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Plank_3a82d566-9cb2-4c20-b301-bc8bd635c4d1_600x600.png?v=1612138431
+Superman en cuadrupedia | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Bird-Dog_600x600.png?v=1656401941
+Crunch | https://cdn.shopify.com/s/files/1/0269/5551/3900/files/Crunch_f3498d5d-82d9-4a7f-8dee-98a2e55a62f2_600x600.png?v=1612138317
+# Cardio (bajar de peso)
+Bicicleta estática por intervalos
+Caminata en cinta con inclinación
+Elíptica`;
+const normName = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+function parseLib(text) {
+  const out = []; let group = 'Otros';
+  text.split('\n').forEach(raw => {
+    const line = raw.trim(); if (!line) return;
+    if (line.startsWith('#')) { group = line.replace(/^#+/, '').trim() || 'Otros'; return; }
+    const [name, img] = line.replace(/^[-•*]\s*/, '').split('|').map(x => (x || '').trim());
+    if (name && !out.some(o => normName(o.name) === normName(name))) out.push({name, group, img: /^https?:\/\//.test(img || '') ? img : ''});
+  });
+  return out.slice(0, 150);
+}
+const libItems = () => (H.library || []).map(x => typeof x === 'string' ? {name: x, group: 'Otros', img: ''} : x);
+function libFind(name) {
+  const n = normName(name), items = libItems();
+  return items.find(x => normName(x.name) === n) || items.find(x => n && (normName(x.name).includes(n) || n.includes(normName(x.name))));
+}
+const thumbOf = (name, cls) => { const it = libFind(name); return it && it.img ? `<img class="${cls || 'thumb'}" src="${esc(it.img)}" alt="" loading="lazy">` : (cls ? '' : '<span class="thumb ph">🏋️</span>'); };
+function lastTimeOf(name) {
+  const n = normName(name);
+  for (let i = H.logs.length - 1; i >= 0; i--) {
+    const l = H.logs[i];
+    if (l.t === 'workout') { const e = (l.exercises || []).find(x => normName(x.name) === n); if (e) return {...e, day: l.day}; }
+  }
+  return null;
+}
+function libToText() {
+  const by = {}; libItems().forEach(x => (by[x.group] = by[x.group] || []).push(x));
+  return Object.entries(by).map(([g, xs]) => `# ${g}\n` + xs.map(x => x.name + (x.img ? ' | ' + x.img : '')).join('\n')).join('\n');
+}
 const hTypes = day => { const wd = dayDate(day).getDay(), t = []; if (H.schedule.gym.includes(wd)) t.push('gym'); if (H.schedule.football === wd) t.push('futbol'); return t; };
 const hLogsOn = day => H.logs.filter(l => l.day === day);
 const workoutOn = day => H.logs.find(l => l.t === 'workout' && l.day === day);
@@ -1958,11 +2028,13 @@ function hRenderAhora() {
       <div class="bar" style="margin-top:16px"><div style="width:${nAll ? nDone / nAll * 100 : 0}%"></div></div></div></div>`;
     r.exercises.forEach((e, i) => {
       const d = H.session.done[i], lw = lastWeightOf(e.name);
-      h += `<div class="ex glass ${d ? 'done' : ''}" onclick="exSheet(${i})"><span class="chk">${d ? '✓' : ''}</span><div><h4>${esc(e.name)}</h4>
+      h += `<div class="ex glass ${d ? 'done' : ''}" onclick="exSheet(${i})"><span class="chk">${d ? '✓' : ''}</span>${thumbOf(e.name)}<div><h4>${esc(e.name)}</h4>
         <p>${d ? `${d.sets} × ${d.reps}${d.weight ? ' · ' + kg(d.weight) + ' kg' : ''}` : `${e.sets} × ${esc(String(e.reps))} · descanso ${esc(String(e.rest || '60 s'))}${lw ? ' · últ. ' + kg(lw) + ' kg' : ''}`}</p>
         ${!d && e.note ? `<p style="margin-top:4px">${esc(e.note)}</p>` : ''}</div></div>`;
     });
-    h += `<button class="btn primary" style="width:100%;--c:var(--gym);margin-top:8px" onclick="finishSession()">✓ Terminar entrenamiento</button>`;
+    const nextI = r.exercises.findIndex((e, i) => !H.session.done[i]);
+    if (nextI >= 0) h += `<button class="btn primary" style="width:100%;--c:var(--gym);margin-top:10px" onclick="exSheet(${nextI})">▶ Siguiente: ${esc(r.exercises[nextI].name)}</button>`;
+    h += `<button class="btn ${nextI >= 0 ? 'glass' : 'primary'}" style="width:100%;--c:var(--gym);margin-top:8px" onclick="finishSession()">✓ Terminar entrenamiento</button>`;
     $('#v-sahora').innerHTML = h; return;
   }
 
@@ -1976,13 +2048,14 @@ function hRenderAhora() {
     h += `<div class="hero-wrap" style="--c:var(--gym)"><div class="glow"></div><div class="hero glass" style="cursor:default">
       <div class="hero-top"><span class="chip"><i></i>Rutina de hoy</span><button class="mini" onclick="hMakeToday()">${hPlanBusy ? '…' : '↻ Otra'}</button></div>
       <h2>${esc(r.name)}</h2><p class="range">${esc(r.focus || '')}</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px">${r.exercises.map(e => thumbOf(e.name)).join('')}</div>
       <p class="hint" style="margin:10px 0 0">${r.exercises.map(e => esc(e.name)).join(' · ')}</p>
       ${r.why ? `<p class="hint" style="margin:8px 0 0">✦ ${esc(r.why)}</p>` : ''}
       <div class="actions" style="padding-top:18px"><button class="btn primary" onclick="startSession()">▶ Empezar</button></div></div></div>`;
   } else if (types.includes('gym')) {
     h += `<div class="hero-wrap" style="--c:var(--gym)"><div class="glow"></div><div class="hero glass" style="cursor:default">
       <div class="hero-top"><span class="chip"><i></i>Hoy toca gimnasio</span></div>
-      <h2>Tu rutina de hoy</h2><p class="range">La armo con ${H.library.length ? `tus ${H.library.length} ejercicios` : 'ejercicios de gimnasio (agrega los tuyos en 📋)'}.</p>
+      <h2>Tu rutina de hoy</h2><p class="range">La armo con ${libItems().length ? `tus ${libItems().length} ejercicios` : 'ejercicios de gimnasio (agrega los tuyos en 📋)'}.</p>
       <div class="actions" style="padding-top:18px"><button class="btn primary" onclick="hMakeToday()">${hPlanBusy ? '✦ Armando…' : '✦ Armar rutina de hoy'}</button></div></div></div>`;
   } else {
     h += `<div class="empty glass"><h2>${types.includes('futbol') ? 'Hoy hay fútbol ⚽' : 'Descanso ✦'}</h2><p>${types.includes('futbol') ? 'Llega hidratado y calienta bien.' : 'Día liviano: camina, estira o recupera.'}</p>
@@ -2038,7 +2111,11 @@ function hRenderDia() {
   $('#v-sdia').innerHTML = h;
 }
 
-function hRender() { if (!H || !UID) return; hRenderAhora(); hRenderDia(); hSave(); }
+function hRender() {
+  if (!H || !UID) return;
+  if (hReady && !(H.library || []).length && !H.libSeeded) { H.library = parseLib(LIB_SEED); H.libSeeded = true; }
+  hRenderAhora(); hRenderDia(); hSave();
+}
 function hPick(d) { hSel = d; hRenderDia(); }
 
 function setMode(m) {
@@ -2055,28 +2132,38 @@ function startSession() {
   const today = isoDay(now()), r = routineFor(today);
   if (!r) return;
   H.session = {day: today, plan: r, start: Date.now(), done: {}};
-  render(); toast('💪 ¡Vamos! Toca cada ejercicio al terminarlo');
+  render(); exSheet(0);
 }
 function cancelSession() { H.session = null; render(); toast('Entrenamiento cancelado'); }
 
 function hsOpen(html, tall) { $('#hsBody').innerHTML = html; $('#hs').classList.toggle('tall', !!tall); showSheet('#hs'); }
 
 function exSheet(i) {
-  const e = H.session.plan.exercises[i];
-  const d = H.session.done[i] || {};
-  const w = d.weight ?? lastWeightOf(e.name) ?? '';
-  hsOpen(`<div class="sheet-head"><h3>${esc(e.name)}</h3></div>
-    <p class="hint" style="margin-top:-6px">${e.sets} × ${esc(String(e.reps))} · descanso ${esc(String(e.rest || '60 s'))}${e.note ? '<br>' + esc(e.note) : ''}</p>
+  const ex = H.session.plan.exercises, e = ex[i];
+  const d = H.session.done[i] || {}, last = lastTimeOf(e.name);
+  const w = d.weight ?? (last && last.weight) ?? '';
+  hsOpen(`<p class="exnum">Ejercicio ${i + 1} de ${ex.length}</p>
+    <div class="sheet-head" style="margin-top:4px"><h3>${esc(e.name)}</h3></div>
+    ${thumbOf(e.name, 'bigimg')}
+    <p class="para" style="margin:0"><b>${e.sets} × ${esc(String(e.reps))}</b> · descanso ${esc(String(e.rest || '60 s'))}</p>
+    ${e.note ? `<p class="hint" style="margin-top:4px">${esc(e.note)}</p>` : ''}
+    ${last ? `<div class="lasttime">Última vez (${esc(fmtDay(last.day))}): ${last.sets} × ${last.reps}${last.weight ? ' · ' + kg(last.weight) + ' kg' : ''}</div>` : ''}
     <div class="grid3"><div><p class="flabel">Series</p><input type="number" inputmode="numeric" id="exS" value="${d.sets ?? e.sets ?? 3}"></div>
     <div><p class="flabel">Reps</p><input type="number" inputmode="numeric" id="exR" value="${d.reps ?? (parseInt(e.reps) || 10)}"></div>
     <div><p class="flabel">Kg</p><input type="number" inputmode="decimal" step="0.5" id="exW" value="${w}" placeholder="—"></div></div>
-    <button class="btn primary" style="--c:var(--gym)" onclick="exSave(${i})">✓ Hecho</button>
-    ${H.session.done[i] ? `<button class="textbtn" onclick="exUndo(${i})">Desmarcar</button>` : ''}`);
+    <button class="btn primary" style="--c:var(--gym)" onclick="exSave(${i})">✓ ${ex.findIndex((x, k) => k !== i && !H.session.done[k]) >= 0 ? 'Hecho · siguiente' : 'Hecho'}</button>
+    <div class="btnrow" style="margin-top:6px">${i > 0 ? `<button class="wide" onclick="exSheet(${i - 1})">‹ Anterior</button>` : ''}${i < ex.length - 1 ? `<button class="wide" onclick="exSheet(${i + 1})">Saltar ›</button>` : ''}</div>
+    ${H.session.done[i] ? `<button class="textbtn" onclick="exUndo(${i})">Desmarcar</button>` : ''}`, true);
 }
 function exSave(i) {
   const num = id => parseFloat(String($(id).value).replace(',', '.'));
   H.session.done[i] = {sets: num('#exS') || 0, reps: num('#exR') || 0, weight: num('#exW') || 0};
-  closeAll(); render();
+  render();
+  const ex = H.session.plan.exercises;
+  let next = -1;
+  for (let k = 1; k <= ex.length; k++) { const j = (i + k) % ex.length; if (!H.session.done[j]) { next = j; break; } }
+  if (next >= 0) exSheet(next);
+  else { closeAll(); toast('💪 ¡Último listo! Toca "Terminar entrenamiento"'); }
 }
 function exUndo(i) { delete H.session.done[i]; closeAll(); render(); }
 
@@ -2103,15 +2190,27 @@ function bikeUndo() { const d = isoDay(now()); H.logs = H.logs.filter(l => !(l.d
 
 /* ---- mis ejercicios ---- */
 function libSheet() {
-  hsOpen(`<div class="sheet-head"><h3>📋 Mis ejercicios</h3></div>
-    <p class="hint" style="margin-top:-6px">Uno por línea. La IA arma la rutina de cada día solo con estos. Puedes agregar detalles, ej: "Sentadilla con barra (máquina Smith)".</p>
-    <textarea id="libT" style="min-height:300px;font-size:17px;line-height:1.5" placeholder="Sentadilla&#10;Peso muerto rumano&#10;Hip thrust con barra&#10;Press banca&#10;Remo con mancuerna&#10;Plancha&#10;Bicicleta estática (intervalos)">${esc(H.library.join('\n'))}</textarea>
+  const by = {}; libItems().forEach(x => (by[x.group] = by[x.group] || []).push(x));
+  let h = `<div class="sheet-head"><h3>📋 Mis ejercicios</h3><button class="linkbtn" onclick="libEdit()">✎ Editar</button></div>
+    <p class="hint" style="margin-top:-6px">${libItems().length} ejercicios. La rutina de cada día se arma solo con estos.</p>`;
+  Object.entries(by).forEach(([g, xs]) => {
+    h += `<div class="libgrp"><p class="label" style="margin:0 4px">${esc(g)}</p>${xs.map(x => `<div class="libitem">${x.img ? `<img class="thumb" src="${esc(x.img)}" alt="" loading="lazy">` : '<span class="thumb ph">🏃</span>'}<b>${esc(x.name)}</b></div>`).join('')}</div>`;
+  });
+  if (!libItems().length) h += `<p class="hint">Aún no tienes ejercicios.</p>`;
+  h += `<button class="textbtn" style="color:var(--mut)" onclick="libReset()">Usar la lista sugerida</button>`;
+  hsOpen(h, true);
+}
+function libEdit() {
+  hsOpen(`<div class="sheet-head"><h3>✎ Editar ejercicios</h3><button class="linkbtn" onclick="libSheet()">‹ Volver</button></div>
+    <p class="hint" style="margin-top:-6px">Un ejercicio por línea. Grupos con <b>#</b> adelante. Imagen opcional después de <b>|</b>.<br>Ej: <i>Prensa de piernas | https://…png</i></p>
+    <textarea id="libT" style="min-height:420px;font-size:14px;line-height:1.5;font-family:ui-monospace,Menlo,monospace">${esc(libToText())}</textarea>
     <button class="btn primary" style="--c:var(--gym)" onclick="libSave()">Guardar</button>`, true);
 }
 function libSave() {
-  H.library = [...new Set($('#libT').value.split('\n').map(x => x.trim().replace(/^[-•*\d.)\s]+/, '').trim()).filter(Boolean))].slice(0, 120);
-  closeAll(); render(); toast(`📋 ${H.library.length} ejercicios guardados`);
+  H.library = parseLib($('#libT').value);
+  render(); libSheet(); toast(`📋 ${H.library.length} ejercicios guardados`);
 }
+function libReset() { H.library = parseLib(LIB_SEED); H.libSeeded = true; render(); libSheet(); toast('📋 Lista sugerida cargada'); }
 /* ---- registros a mano ---- */
 let actType = 'Fútbol';
 function actSheet(type) {
@@ -2198,7 +2297,7 @@ async function hPost(path, body) {
 function hTodayBody() {
   const N = now(), today = isoDay(N), ws = weights();
   const since = d => { const x = new Date(N); x.setDate(x.getDate() - d); return isoDay(x); };
-  return {hoy: `${today} (${DAYS[N.getDay()]})`, biblioteca: H.library,
+  return {hoy: `${today} (${DAYS[N.getDay()]})`, biblioteca: libItems().map(x => ({nombre: x.name, grupo: x.group})),
     perfil: {estaturaCm: H.profile.heightCm, pesoKg: ws.length ? ws[ws.length - 1].kg : null, objetivo: H.profile.goal, notas: H.profile.notes},
     diasGimnasio: H.schedule.gym.map(w => DAYS[w]), futbol: H.schedule.football !== null ? DAYS[H.schedule.football] : 'sin día fijo',
     ultimosEntrenamientos: H.logs.filter(l => l.t === 'workout').slice(-5).map(l => ({dia: l.day, rutina: l.routine, ejercicios: (l.exercises || []).map(e => `${e.name} ${e.sets}x${e.reps}${e.weight ? ' ' + e.weight + 'kg' : ''}`)})),
@@ -2277,7 +2376,7 @@ function hChatContext(text) {
   return {mensaje: text, historial: H.chat.slice(-9, -1).map(m => ({de: m.role === 'me' ? 'usuario' : 'asistente', texto: m.text})),
     ahora: `${isoDay(N)} ${fmt(N)} (${DAYS[N.getDay()]})`, dias,
     horario: {gimnasio: H.schedule.gym.map(w => DAYS[w]), futbol: H.schedule.football !== null ? DAYS[H.schedule.football] : null},
-    perfil: H.profile, misEjercicios: H.library, kmBiciIdaYVuelta: Math.round(H.bikeKm * 20) / 10,
+    perfil: H.profile, misEjercicios: libItems().map(x => `${x.name} (${x.group})`), kmBiciIdaYVuelta: Math.round(H.bikeKm * 20) / 10,
     rutinaDeHoy: routineFor(isoDay(N)) ? {nombre: routineFor(isoDay(N)).name, ejercicios: routineFor(isoDay(N)).exercises.map(e => e.name)} : null,
     hoyToca: hTypes(isoDay(N)).map(t => t === 'gym' ? 'gimnasio' : 'fútbol'),
     pesoActual: ws.length ? ws[ws.length - 1].kg : null,
@@ -2310,7 +2409,9 @@ function hApply(j) {
   (j.bike_days || []).slice(0, 60).forEach(d => { const l = bikeLog(day(d)); if (l) chips.push(['gym', `🚲 ${kg(l.km)} km · ${fmtDay(l.day)}`]); });
   const addL = (j.library_add || []).map(x => String(x).trim()).filter(Boolean), delL = (j.library_remove || []).map(x => String(x).trim().toLowerCase());
   if (addL.length || delL.length) {
-    H.library = [...new Set([...H.library.filter(x => !delL.includes(x.toLowerCase())), ...addL])].slice(0, 120);
+    const items = libItems().filter(x => !delL.includes(x.name.toLowerCase()) && !delL.some(d => normName(d) === normName(x.name)));
+    addL.forEach(n => { if (!items.some(x => normName(x.name) === normName(n))) items.push({name: n, group: 'Otros', img: ''}); });
+    H.library = items.slice(0, 150);
     chips.push(['gym', `📋 Mis ejercicios: ${H.library.length}${addL.length ? ' (+' + addL.length + ')' : ''}${delL.length ? ' (−' + delL.length + ')' : ''}`]);
   }
   if (j.profile) { const p = j.profile; if (+p.heightCm) H.profile.heightCm = +p.heightCm; if (p.goal) H.profile.goal = String(p.goal); if (p.notes) H.profile.notes = String(p.notes); }
@@ -2414,7 +2515,7 @@ document.addEventListener('visibilitychange', async () => {
 setInterval(render, 15000);
 
 /* Funciones usadas desde el HTML */
-Object.assign(window, {hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
+Object.assign(window, {libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
 </script>
 </body>
 </html>
