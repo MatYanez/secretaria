@@ -476,9 +476,11 @@ async function aiHealthPlan(env, body) {
 
 const HEALTH_TODAY_SYSTEM = `Eres un preparador físico. Arma la rutina de gimnasio de HOY para esta persona.
 Reglas:
-- Si "biblioteca" (sus ejercicios) tiene elementos, usa SOLO ejercicios de esa lista, con el mismo nombre que aparece ahí. No inventes otros.
+- Si "biblioteca" (sus ejercicios, cada uno con nombre y grupo) tiene elementos, usa SOLO ejercicios de esa lista y escribe el nombre EXACTO del campo "nombre". No inventes otros.
 - Si la biblioteca está vacía, elige ejercicios comunes de un gimnasio comercial.
-- Elige entre 5 y 7 ejercicios según lo que le conviene HOY: equilibra con lo que entrenó en los últimos entrenamientos (no repitas el mismo foco si fue hace poco), considera si jugó fútbol o anduvo mucho en bici en los últimos días (no cargues piernas al máximo justo después) y sus notas o molestias recientes (evita lo que pueda empeorarlas).
+- Organiza por trenes usando los grupos: con 1 día de gimnasio a la semana, cuerpo completo (2-3 de tren inferior, 2-3 de tren superior, 1 de core). Con 2 o más días, alterna tren inferior y tren superior según lo que hizo la última vez, siempre con 1 de core.
+- Para ayudar a bajar de peso, termina SIEMPRE con 1 ejercicio del grupo de cardio (si existe en la biblioteca), con formato de intervalos o tiempo (ej. sets 1, reps "15 min").
+- En total entre 6 y 8 ejercicios, según lo que le conviene HOY: equilibra con lo que entrenó en los últimos entrenamientos (no repitas el mismo foco si fue hace poco), considera si jugó fútbol o anduvo mucho en bici en los últimos días (no cargues piernas al máximo justo después) y sus notas o molestias recientes (evita lo que pueda empeorarlas).
 - Objetivo: rendir mejor en el fútbol y bajar grasa. Progresivo y seguro.
 - Si hay "rutinaDescartada", arma una distinta.
 - Para cada ejercicio: name, sets (número), reps (texto: "10-12", "8", "30 s"), rest (texto: "60 s"), note (técnica o cómo progresar, una frase).
