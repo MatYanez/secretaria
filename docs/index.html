@@ -175,6 +175,9 @@ img[src^="data:"]{object-fit:contain!important;transform:none!important}
 .excard .reg{color:var(--gym);font-weight:800}
 .excard .num{position:absolute;top:10px;left:10px;min-width:32px;height:32px;padding:0 8px;border-radius:16px;background:rgba(11,11,13,.75);color:#fff;font-weight:800;font-size:15px;display:grid;place-items:center;backdrop-filter:blur(8px)}
 .excard .ok{position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(11,11,13,.6);color:#0b0b0d;font:inherit;font-size:18px;font-weight:900;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(8px)}
+.exrow{display:flex;gap:12px;align-items:center}
+.donebtn{flex:none;height:44px;padding:0 16px;border-radius:999px;border:1.5px solid rgba(255,255,255,.3);background:rgba(255,255,255,.06);color:#fff;font:inherit;font-size:16px;font-weight:800;cursor:pointer;white-space:nowrap}
+.donebtn.on{background:var(--gym);border-color:var(--gym);color:#0b0b0d;box-shadow:0 0 14px color-mix(in srgb,var(--gym) 50%,transparent)}
 .excard.done .ok{background:var(--gym);border-color:var(--gym);box-shadow:0 0 16px var(--gym)}
 .altitem{display:flex;gap:12px;align-items:center;padding:8px 10px;border-radius:18px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);margin-top:8px;cursor:pointer}
 .altitem.on{border-color:var(--gym);background:rgba(46,230,197,.12)}
@@ -2147,10 +2150,11 @@ function exCards(day) {
     const canLog = day <= isoDay(now());
     return `<div class="excard glass ${d ? 'done' : ''}" onclick="exOpen('${day}',${i})">
       ${it && it.img ? `<div class="ewrap"><img class="eimg ${it.img.startsWith('data:') ? 'fit' : ''}" src="${esc(it.img)}" alt="" loading="lazy"></div>` : '<div class="eph">🏋️</div>'}
-      <span class="num">${i + 1}</span>${canLog ? `<button class="ok" onclick="event.stopPropagation();exQuick('${day}',${i})" aria-label="Listo">${d ? '✓' : ''}</button>` : ''}
-      <div class="exb"><h4>${esc(e.name)}</h4>
+      <span class="num">${i + 1}</span>${d ? '<span class="ok">✓</span>' : ''}
+      <div class="exb"><div class="exrow"><div style="flex:1;min-width:0"><h4>${esc(e.name)}</h4>
       ${d ? `<p class="reg">${d.sets} × ${d.reps}${d.weight ? ' · ' + kg(d.weight) + ' kg' : ''}</p>`
-          : `<p>${e.sets} × ${esc(String(e.reps))}${e.rest ? ' · descanso ' + esc(String(e.rest)) : ''}${last && last.weight ? ' · últ. ' + kg(last.weight) + ' kg' : ''}</p>`}</div></div>`;
+          : `<p>${e.sets} × ${esc(String(e.reps))}${e.rest ? ' · descanso ' + esc(String(e.rest)) : ''}${last && last.weight ? ' · últ. ' + kg(last.weight) + ' kg' : ''}</p>`}</div>
+      ${canLog ? `<button class="donebtn ${d ? 'on' : ''}" onclick="event.stopPropagation();exQuick('${day}',${i})">${d ? '✓ Hecho' : '○ Marcar'}</button>` : ''}</div></div></div>`;
   }).join('');
 }
 function lastWeightOf(name) {
@@ -2491,7 +2495,7 @@ function exOpen(day, i) {
     <div><p class="flabel">Reps</p><input type="number" inputmode="numeric" id="exR" value="${d.reps ?? (parseInt(e.reps) || 10)}"></div>
     <div><p class="flabel">Kg</p><input type="number" inputmode="decimal" step="0.5" id="exW" value="${w}" placeholder="—"></div></div>
     <button class="btn primary" style="--c:var(--gym)" onclick="exSave('${day}',${i})">✓ Listo</button>
-    ${d.sets != null ? `<button class="textbtn" onclick="exUndo('${day}',${i})">Desmarcar</button>` : ''}`}
+    ${d.sets != null ? `<button class="wide" style="margin-top:8px;width:100%" onclick="exUndo('${day}',${i})">○ Desmarcar como completado</button>` : ''}`}
     ${workoutOn(day) ? '' : altsOf(e.name, r.exercises.map(x => x.name)).length ? `<button class="wide" style="margin-top:10px;width:100%" onclick="exAlt('${day}',${i})">⇄ Cambiar ejercicio</button>` : `<p class="hint" style="text-align:center;margin-top:10px">Sin reemplazo: lo que trabaja lo mismo ya está en la rutina.</p>`}`, true);
 }
 function exSave(day, i) {
