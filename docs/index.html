@@ -1964,8 +1964,14 @@ const SPLIT_SEED = () => ({days: {4: 2, 6: 1}, sessions: {
     {name: 'Curl alterno con mancuernas', sets: 3, reps: '12', rest: '60 s'},
     {name: 'Extensión de tríceps en polea con cuerda', sets: 3, reps: '12', rest: '60 s'},
     {name: 'Caminata en cinta con inclinación', sets: 1, reps: '15 min', note: 'Inclinación 8-10 %, paso rápido'}]}}});
+const moveTo = day => (H.moved || []).find(m => m.to === day);
+const moveFrom = day => (H.moved || []).find(m => m.from === day);
 const splitFor = day => {
-  const wd = dayDate(day).getDay(), sid = H.split && H.split.days[wd];
+  if (!H.split) return null;
+  const mv = moveTo(day);
+  if (mv && H.split.sessions[mv.sid]) return {...H.split.sessions[mv.sid], sid: +mv.sid, movedFrom: mv.from};
+  if (moveFrom(day)) return null;
+  const wd = dayDate(day).getDay(), sid = H.split.days[wd];
   return sid && H.schedule.gym.includes(wd) && H.split.sessions[sid] ? {...H.split.sessions[sid], sid: +sid} : null;
 };
 
@@ -2113,7 +2119,7 @@ function libToText() {
   const by = {}; libItems().forEach(x => (by[x.group] = by[x.group] || []).push(x));
   return Object.entries(by).map(([g, xs]) => `# ${g}\n` + xs.map(x => x.name + (x.img ? ' | ' + x.img : '')).join('\n')).join('\n');
 }
-const hTypes = day => { const wd = dayDate(day).getDay(), t = []; if (H.schedule.gym.includes(wd)) t.push('gym'); if (H.schedule.football === wd) t.push('futbol'); return t; };
+const hTypes = day => { const wd = dayDate(day).getDay(), t = []; if (moveTo(day) || (H.schedule.gym.includes(wd) && !moveFrom(day))) t.push('gym'); if (H.schedule.football === wd) t.push('futbol'); return t; };
 const hLogsOn = day => H.logs.filter(l => l.day === day);
 const workoutOn = day => H.logs.find(l => l.t === 'workout' && l.day === day);
 const weights = () => H.logs.filter(l => l.t === 'weight').sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : a.id - b.id);
@@ -2183,7 +2189,7 @@ function hRenderAhora() {
     const btn = wo ? '' : H.session ? `<button class="mini" onclick="cancelSession()">Cancelar</button>` : r.sid ? `<button class="mini" onclick="splitEdit(${r.sid})">✎ Editar</button>` : `<button class="mini" onclick="hMakeToday()">${hPlanBusy ? '…' : '↻ Otra'}</button>`;
     h += `<div class="hero-wrap" style="--c:var(--gym)"><div class="glow"></div><div class="hero glass" style="cursor:default">
       <div class="hero-top"><span class="chip"><i></i>${chip}</span>${btn}</div>
-      <h2>${esc(r.name)}${wo ? ' ✓' : ''}</h2>${r.focus && !wo ? `<p class="range" style="color:#fff;font-weight:700">${esc(r.focus)}</p>` : ''}<p class="range">${wo ? `${wo.minutes || 0} min · ` : ''}${nDone} de ${nAll} ejercicios</p>
+      <div onclick="sesSum('${today}')" style="cursor:pointer"><h2>${esc(r.name)}${wo ? ' ✓' : ''} <span style="font-size:22px;opacity:.5">›</span></h2>${r.focus && !wo ? `<p class="range" style="color:#fff;font-weight:700">${esc(r.focus)}</p>` : ''}<p class="range">${wo ? `${wo.minutes || 0} min · ` : ''}${nDone} de ${nAll} ejercicios · ~${sesStats(today, r).kcal} kcal</p></div>
       <div class="bar" style="margin-top:16px"><div style="width:${nAll ? nDone / nAll * 100 : 0}%"></div></div>
       ${r.why && !wo && !H.session ? `<p class="hint" style="margin:12px 0 0">✦ ${esc(r.why)}</p>` : ''}</div></div>`;
     if (wo && H.sore && H.sore.day === today && H.sore.text) h += `<div class="insight" style="margin-top:12px"><small>MAÑANA ES NORMAL SENTIR</small>${esc(H.sore.text)}</div>`;
@@ -2237,7 +2243,7 @@ function hRenderDia() {
 
   h += `<p class="label">Plan</p>`;
   if (!types.length && !r) h += `<p class="hint">Descanso. Si te mueves, regístralo como actividad.</p>`;
-  if (r) h += `<div class="item glass" style="--c:var(--gym);cursor:default"><span class="dot"></span><div><h4>🏋️ ${esc(r.name)}${workoutOn(hSel) ? ' ✓' : ''}</h4><p>${r.focus ? esc(r.focus) + ' · ' : ''}${workoutOn(hSel) ? `${workoutOn(hSel).minutes || 0} min · ` : ''}${r.exercises.length} ejercicios</p></div></div>` + exCards(hSel)
+  if (r) h += `<div class="item glass" style="--c:var(--gym)" onclick="sesSum('${hSel}')"><span class="dot"></span><div><h4>🏋️ ${esc(r.name)}${workoutOn(hSel) ? ' ✓' : ''}${r.movedFrom ? ' · movida' : ''} ›</h4><p>${r.focus ? esc(r.focus) + ' · ' : ''}${workoutOn(hSel) ? `${workoutOn(hSel).minutes || 0} min · ` : ''}${r.exercises.length} ejercicios</p></div></div>` + exCards(hSel)
     + (workoutOn(hSel) ? `<button class="textbtn" style="color:var(--mut)" onclick="logSheet(${workoutOn(hSel).id})">Borrar este entrenamiento</button>` : '');
   else if (types.includes('gym')) h += `<div class="item glass" style="--c:var(--gym);cursor:default"><span class="dot"></span><div><h4>🏋️ Gimnasio</h4><p>${hSel === today ? 'Pide tu rutina en Ahora' : 'La rutina se arma ese día con tus ejercicios'}</p></div></div>`;
   if (types.includes('futbol')) h += `<div class="item glass" style="--c:var(--fut);margin-top:8px;cursor:default"><span class="dot"></span><div><h4>⚽ Fútbol</h4><p>Partido semanal</p></div></div>`;
@@ -2266,6 +2272,138 @@ function setMode(m) {
   try { localStorage.setItem('secretaria_mode', m); } catch (e) {}
   document.body.classList.toggle('salud', m === 'salud');
   go(curTab);
+}
+
+/* ---- resumen de sesión: zonas, calorías, posponer ---- */
+const MUSCLES = {pecho: 'Pecho', hombros: 'Hombros', biceps: 'Bíceps', triceps: 'Tríceps', antebrazos: 'Antebrazos', abdomen: 'Abdomen', oblicuos: 'Oblicuos',
+  dorsales: 'Dorsales', trapecio: 'Trapecio', lumbar: 'Zona lumbar', gluteos: 'Glúteos', cuadriceps: 'Cuádriceps', isquios: 'Isquiotibiales', gemelos: 'Gemelos'};
+const EX_MUSCLES = [
+  [/prensa/, {cuadriceps: 1, gluteos: .6, isquios: .3}],
+  [/sentadilla/, {cuadriceps: 1, gluteos: .8, abdomen: .3, lumbar: .3}],
+  [/peso muerto|rumano/, {isquios: 1, gluteos: .8, lumbar: .6}],
+  [/curl de piernas|leg curl/, {isquios: 1, gemelos: .3}],
+  [/puente|hip thrust/, {gluteos: 1, isquios: .5}],
+  [/abduccion/, {gluteos: 1}],
+  [/jalon con agarre|jalon ancho|pulldown/, {dorsales: 1, biceps: .5, hombros: .3}],
+  [/brazos rectos/, {dorsales: 1, triceps: .3}],
+  [/remo/, {dorsales: 1, trapecio: .7, biceps: .5}],
+  [/press de banca|press inclinado|banca/, {pecho: 1, hombros: .6, triceps: .5}],
+  [/press de hombro|press militar/, {hombros: 1, triceps: .5, trapecio: .3}],
+  [/elevacion lateral/, {hombros: 1}],
+  [/posteriores|pajaro/, {hombros: .8, trapecio: .8}],
+  [/curl/, {biceps: 1, antebrazos: .5}],
+  [/triceps/, {triceps: 1}],
+  [/plancha/, {abdomen: 1, oblicuos: .6, hombros: .3}],
+  [/superman|bird dog/, {lumbar: 1, gluteos: .6, abdomen: .3}],
+  [/crunch|abdominal/, {abdomen: 1, oblicuos: .4}],
+  [/bicicleta|bici/, {cuadriceps: .8, gluteos: .5, gemelos: .5}],
+  [/cinta|caminata/, {gemelos: .8, gluteos: .7, isquios: .5, cuadriceps: .5}],
+  [/eliptica/, {cuadriceps: .7, gluteos: .7, isquios: .4, gemelos: .4}]];
+const musclesOf = name => { const n = normName(name); const m = EX_MUSCLES.find(([re]) => re.test(n)); return m ? m[1] : {}; };
+const MET_CARDIO = [[/bicicleta|bici/, 7], [/cinta|caminata/, 6], [/eliptica/, 5.5]];
+function sesStats(day, r) {
+  const wo = workoutOn(day), ws = weights(), bodyKg = ws.length ? ws[ws.length - 1].kg : 75;
+  const list = r.exercises.map((e, i) => ({e, d: exDone(day, i, e.name)}));
+  const used = wo && list.some(x => x.d) ? list.filter(x => x.d) : list;
+  let min = 0, kcal = 0, vol = 0, cardio = false; const zones = {};
+  used.forEach(({e, d}) => {
+    const reps = String(e.reps || ''), n = normName(e.name);
+    let m, met;
+    if (/min/i.test(reps)) { m = parseInt(reps) || 10; met = (MET_CARDIO.find(([re]) => re.test(n)) || [0, 6])[1]; }
+    else { const rest = parseInt(e.rest) || 60, sets = (d && d.sets) || e.sets || 3; m = sets * (0.8 + rest / 60); met = 5; }
+    min += m; kcal += met * 3.5 * bodyKg / 200 * m;
+    if (d && d.weight) vol += (d.sets || 0) * (d.reps || 0) * d.weight;
+    if (!/min/i.test(reps)) Object.entries(musclesOf(e.name)).forEach(([k, v]) => zones[k] = Math.max(zones[k] || 0, v));
+    else cardio = true;
+  });
+  if (wo && wo.minutes) min = wo.minutes;
+  return {min: Math.round(min), kcal: Math.round(kcal / 10) * 10, vol: Math.round(vol), zones, bodyKg, hasW: ws.length > 0, n: used.length, cardio};
+}
+function bodySvg(z) {
+  const f = k => (z[k] ? `fill="var(--gym)" fill-opacity="${(.4 + .6 * z[k]).toFixed(2)}"` : 'fill="#45454f"') + ' stroke="#141418" stroke-width=".9"';
+  const base = 'fill="#5a5a66" stroke="#141418" stroke-width=".9"';
+  const pair = (shape, k) => shape(0, k) + shape(1, k);
+  const E = (cx, cy, rx, ry, k) => s2 => `<ellipse cx="${s2 ? 100 - cx : cx}" cy="${cy}" rx="${rx}" ry="${ry}" ${k ? f(k) : base}/>`;
+  const both = (cx, cy, rx, ry, k) => E(cx, cy, rx, ry, k)(0) + E(cx, cy, rx, ry, k)(1);
+  const P = (pts, k) => `<path d="${pts}" ${k ? f(k) : base}/>`;
+  const mir = pts => pts.replace(/(-?\d+\.?\d*),(-?\d+\.?\d*)/g, (_, x, y) => `${100 - x},${y}`);
+  const head = `<ellipse cx="50" cy="15" rx="9" ry="11" ${base}/><rect x="45" y="24" width="10" height="9" rx="3" ${base}/>`;
+  const limbs = both(20, 104, 4.5, 6) + both(41, 200, 7, 4);
+  const front = head + limbs
+    + both(31, 41, 8.5, 7.5, 'hombros')
+    + P('M37,37 Q49,34 49,38 L49,54 Q42,57 36,52 Q34,44 37,37Z', 'pecho') + P(mir('M37,37 Q49,34 49,38 L49,54 Q42,57 36,52 Q34,44 37,37Z'), 'pecho')
+    + `<rect x="41.5" y="57" width="17" height="31" rx="5" ${f('abdomen')}/>`
+    + `<path d="M50,58 V87 M42,66 H58 M42,74 H58" stroke="#1b1b20" stroke-width="1"/>`
+    + both(37, 70, 4, 13, 'oblicuos')
+    + both(25.5, 60, 5.5, 12, 'biceps') + both(21.5, 84, 4.5, 12, 'antebrazos')
+    + P('M36,88 H64 L60,100 H40Z')
+    + both(41.5, 124, 8.5, 23, 'cuadriceps') + both(42, 170, 5.5, 18, 'gemelos');
+  const back = head + limbs
+    + P('M39,30 H61 L67,40 L50,54 L33,40Z', 'trapecio')
+    + both(31, 41, 8.5, 7.5, 'hombros')
+    + P('M36,45 L49,55 L49,78 L39,72 Q34,58 36,45Z', 'dorsales') + P(mir('M36,45 L49,55 L49,78 L39,72 Q34,58 36,45Z'), 'dorsales')
+    + `<rect x="42" y="74" width="16" height="13" rx="4" ${f('lumbar')}/>`
+    + both(25.5, 60, 5.5, 12, 'triceps') + both(21.5, 84, 4.5, 12, 'antebrazos')
+    + both(43, 97, 8, 10, 'gluteos')
+    + both(42, 130, 8, 19, 'isquios') + both(42, 168, 6.5, 16, 'gemelos');
+  return `<svg viewBox="0 0 220 210" style="width:100%;max-height:300px;display:block;margin:6px 0 14px">
+    <g transform="translate(5,0)">${front}</g><g transform="translate(115,0)">${back}</g>
+    <text x="55" y="209" fill="#8e8e93" font-size="8" text-anchor="middle" font-weight="700">FRENTE</text>
+    <text x="165" y="209" fill="#8e8e93" font-size="8" text-anchor="middle" font-weight="700">ESPALDA</text></svg>`;
+}
+function sesSum(day) {
+  const r = routineFor(day); if (!r) return;
+  const wo = workoutOn(day), st = sesStats(day, r), today = isoDay(now());
+  const zs = Object.entries(st.zones).sort((a, b) => b[1] - a[1]);
+  const lbl = wo ? 'Lo que trabajaste' : 'Lo que vas a trabajar';
+  hsOpen(`<div class="sheet-head"><h3>${esc(r.name)}${wo ? ' ✓' : ''}</h3></div>
+    <p class="hint" style="margin-top:-6px">${esc(fmtDay(day))}${r.focus ? ' · ' + esc(r.focus) : ''}${r.movedFrom ? ` · movida desde ${esc(fmtDay(r.movedFrom))}` : ''}</p>
+    <p class="label" style="margin-top:6px">${lbl}</p>
+    ${bodySvg(st.zones)}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${zs.map(([k, v]) => `<span class="tag-now" style="--c:var(--gym);opacity:${v >= .8 ? 1 : .6}">${MUSCLES[k]}</span>`).join('')}${st.cardio ? '<span class="tag-now" style="--c:var(--fut)">+ Cardio</span>' : ''}</div>
+    <div class="grid3">
+      <div class="hcard glass" style="margin:0;padding:12px;text-align:center"><b style="font-size:24px">~${st.kcal}</b><p class="hint" style="margin:2px 0 0">kcal</p></div>
+      <div class="hcard glass" style="margin:0;padding:12px;text-align:center"><b style="font-size:24px">${st.min}</b><p class="hint" style="margin:2px 0 0">min</p></div>
+      <div class="hcard glass" style="margin:0;padding:12px;text-align:center"><b style="font-size:24px">${st.vol ? (st.vol >= 1000 ? kg(st.vol / 1000) + ' t' : st.vol) : st.n}</b><p class="hint" style="margin:2px 0 0">${st.vol ? 'kg movidos' : 'ejercicios'}</p></div></div>
+    <p class="hint" style="margin-top:8px">Calorías aproximadas con ${kg(st.bodyKg)} kg de peso corporal${st.hasW ? '' : ' (registra tu peso para afinarlo)'}.</p>
+    ${!wo && day >= today && r.sid ? `<button class="wide" style="margin-top:12px;width:100%" onclick="posSheet('${day}')">📅 Posponer entrenamiento</button>` : ''}
+    ${r.movedFrom && !wo ? `<button class="textbtn" style="color:var(--mut)" onclick="posUndo('${day}')">Volver a su día original</button>` : ''}`, true);
+}
+let posPick = null;
+function posSheet(day) {
+  const r = routineFor(day); posPick = null;
+  const opts = [];
+  const x = dayDate(isoDay(now()));
+  for (let k = 0; k < 8; k++) {
+    const d = isoDay(x); x.setDate(x.getDate() + 1);
+    if (d === day || workoutOn(d) || splitFor(d)) continue;
+    const near = [-1, 1].map(o => { const y = dayDate(d); y.setDate(y.getDate() + o); return isoDay(y); }).filter(n => n !== day && (splitFor(n) || workoutOn(n)));
+    opts.push({d, near});
+  }
+  hsOpen(`<div class="sheet-head"><h3>📅 Posponer</h3><button class="linkbtn" onclick="sesSum('${day}')">‹ Volver</button></div>
+    <p class="hint" style="margin-top:-6px">Elige el nuevo día. Solo se mueve esta vez; tu rutina semanal sigue igual.</p>
+    ${opts.map((o, k) => `<div class="altitem" data-k="${k}" onclick="posSel(${k})"><b>${esc(fmtDay(o.d))}</b>${o.near.length ? `<span class="lw" style="color:var(--alta)">⚠ menos de 48 h de ${esc((splitFor(o.near[0]) || {name: 'otro entreno'}).name)}</span>` : '<span class="lw">✓ 48 h ok</span>'}</div>`).join('')}
+    <button class="btn primary" style="--c:var(--gym);margin-top:14px;width:100%" onclick="posDo('${day}')">Mover</button>`, true);
+  window._pos = opts;
+}
+function posSel(k) { posPick = k; $$('#hsBody .altitem').forEach(b => b.classList.toggle('on', +b.dataset.k === k)); }
+function posDo(day) {
+  if (posPick == null) { toast('Elige un día'); return; }
+  const r = routineFor(day), to = window._pos[posPick].d;
+  H.moved = (H.moved || []).filter(m => m.to !== day && m.from !== to);
+  const orig = r.movedFrom || day;
+  H.moved = H.moved.filter(m => m.from !== orig);
+  if (orig !== to) H.moved.push({from: orig, to, sid: r.sid});
+  const cutoff = isoDay(new Date(now().getTime() - 21 * 86400000));
+  H.moved = H.moved.filter(m => m.to >= cutoff || m.from >= cutoff);
+  if (H.session && H.session.day === day) H.session = null;
+  if (H.today && H.today.day === day) H.today = null;
+  closeAll(); render(); toast(`📅 ${r.name} pasa al ${fmtDay(to)}`);
+}
+function posUndo(day) {
+  const r = routineFor(day);
+  H.moved = (H.moved || []).filter(m => m.to !== day);
+  closeAll(); render(); toast(`${r.name} volvió a su día`);
 }
 
 /* ---- rutina semanal fija ---- */
@@ -2767,7 +2905,7 @@ document.addEventListener('visibilitychange', async () => {
 setInterval(render, 15000);
 
 /* Funciones usadas desde el HTML */
-Object.assign(window, {libEx, libExSave, exQuick, exAlt, altSel, altDo, sePick, splitSheet, splitEdit, splitSave, seSync, priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
+Object.assign(window, {sesSum, posSheet, posSel, posDo, posUndo, libEx, libExSave, exQuick, exAlt, altSel, altDo, sePick, splitSheet, splitEdit, splitSave, seSync, priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
 </script>
 </body>
 </html>
