@@ -1933,6 +1933,31 @@ const hDefault = () => ({seq: 1, profile: {heightCm: null, goal: 'Rendir mejor e
   schedule: {gym: [6], football: null}, plan: null, rot: 0, logs: [], session: null, sore: null, summaries: {}, chat: [],
   library: [], bikeKm: 4.6, today: null});
 const hRef = () => doc(db, 'users', UID, 'salud', 'estado');
+const SPLIT_SEED = () => ({days: {4: 2, 6: 1}, sessions: {
+  1: {name: 'Sesión 1', focus: 'Piernas, glúteo y core', sore: 'cuádriceps, isquiotibiales, glúteos y abdomen', exercises: [
+    {name: 'Prensa de piernas', sets: 3, reps: '12', rest: '90 s'},
+    {name: 'Sentadilla goblet con mancuerna', sets: 3, reps: '10', rest: '90 s'},
+    {name: 'Peso muerto rumano', sets: 3, reps: '10', rest: '90 s'},
+    {name: 'Curl de piernas sentado', sets: 3, reps: '12', rest: '75 s'},
+    {name: 'Puente de glúteo a una pierna', sets: 3, reps: '10 c/l', rest: '60 s'},
+    {name: 'Abducción de cadera en máquina', sets: 3, reps: '15', rest: '60 s'},
+    {name: 'Plancha', sets: 3, reps: '40 s', rest: '45 s'},
+    {name: 'Crunch', sets: 3, reps: '15', rest: '45 s'},
+    {name: 'Bicicleta estática por intervalos', sets: 1, reps: '15 min', note: '30 s fuerte / 60 s suave'}]},
+  2: {name: 'Sesión 2', focus: 'Espalda, pecho, hombros y brazos', sore: 'dorsales, pecho, hombros, bíceps y tríceps', exercises: [
+    {name: 'Jalón con agarre ancho', sets: 3, reps: '10', rest: '75 s'},
+    {name: 'Remo en máquina', sets: 3, reps: '12', rest: '75 s'},
+    {name: 'Press de banca inclinado con mancuernas', sets: 3, reps: '10', rest: '90 s'},
+    {name: 'Press de hombro con mancuernas', sets: 3, reps: '10', rest: '75 s'},
+    {name: 'Elevación lateral con mancuernas', sets: 3, reps: '15', rest: '60 s'},
+    {name: 'Elevaciones posteriores (pájaro)', sets: 3, reps: '15', rest: '60 s'},
+    {name: 'Curl alterno con mancuernas', sets: 3, reps: '12', rest: '60 s'},
+    {name: 'Extensión de tríceps en polea con cuerda', sets: 3, reps: '12', rest: '60 s'},
+    {name: 'Caminata en cinta con inclinación', sets: 1, reps: '15 min', note: 'Inclinación 8-10 %, paso rápido'}]}}});
+const splitFor = day => {
+  const wd = dayDate(day).getDay(), sid = H.split && H.split.days[wd];
+  return sid && H.schedule.gym.includes(wd) && H.split.sessions[sid] ? {...H.split.sessions[sid], sid: +sid} : null;
+};
 
 function hLoadLocal() {
   H = null; hLastSaved = ''; hUpdatedAt = 0; hReady = false;
@@ -2036,7 +2061,7 @@ function routineFor(day) {
   if (done) return {name: done.routine || 'Entrenamiento', exercises: (done.exercises || []).map(e => ({name: e.name, sets: e.sets, reps: e.reps}))};
   if (H.session && H.session.day === day) return H.session.plan;
   if (H.today && H.today.day === day) return H.today.routine;
-  return null;
+  return splitFor(day);
 }
 /* lo registrado de cada ejercicio ese día (entreno guardado o sesión en curso) */
 function exDone(day, i, name) {
@@ -2089,11 +2114,11 @@ function hRenderAhora() {
   const r = routineFor(today);
   if (r) {
     const nAll = r.exercises.length, nDone = r.exercises.filter((e, k) => exDone(today, k, e.name)).length;
-    const chip = wo ? 'Hecho hoy' : H.session ? 'Entrenando' : 'Rutina de hoy';
-    const btn = wo ? '' : H.session ? `<button class="mini" onclick="cancelSession()">Cancelar</button>` : `<button class="mini" onclick="hMakeToday()">${hPlanBusy ? '…' : '↻ Otra'}</button>`;
+    const chip = wo ? 'Hecho hoy' : H.session ? 'Entrenando' : 'Hoy toca gimnasio';
+    const btn = wo ? '' : H.session ? `<button class="mini" onclick="cancelSession()">Cancelar</button>` : r.sid ? `<button class="mini" onclick="splitEdit(${r.sid})">✎ Editar</button>` : `<button class="mini" onclick="hMakeToday()">${hPlanBusy ? '…' : '↻ Otra'}</button>`;
     h += `<div class="hero-wrap" style="--c:var(--gym)"><div class="glow"></div><div class="hero glass" style="cursor:default">
       <div class="hero-top"><span class="chip"><i></i>${chip}</span>${btn}</div>
-      <h2>${esc(r.name)}${wo ? ' ✓' : ''}</h2><p class="range">${wo ? `${wo.minutes || 0} min · ` : ''}${nDone} de ${nAll} ejercicios${r.focus && !wo ? ' · ' + esc(r.focus) : ''}</p>
+      <h2>${esc(r.name)}${wo ? ' ✓' : ''}</h2>${r.focus && !wo ? `<p class="range" style="color:#fff;font-weight:700">${esc(r.focus)}</p>` : ''}<p class="range">${wo ? `${wo.minutes || 0} min · ` : ''}${nDone} de ${nAll} ejercicios</p>
       <div class="bar" style="margin-top:16px"><div style="width:${nAll ? nDone / nAll * 100 : 0}%"></div></div>
       ${r.why && !wo && !H.session ? `<p class="hint" style="margin:12px 0 0">✦ ${esc(r.why)}</p>` : ''}</div></div>`;
     if (wo && H.sore && H.sore.day === today && H.sore.text) h += `<div class="insight" style="margin-top:12px"><small>MAÑANA ES NORMAL SENTIR</small>${esc(H.sore.text)}</div>`;
@@ -2147,7 +2172,7 @@ function hRenderDia() {
 
   h += `<p class="label">Plan</p>`;
   if (!types.length && !r) h += `<p class="hint">Descanso. Si te mueves, regístralo como actividad.</p>`;
-  if (r) h += `<div class="item glass" style="--c:var(--gym);cursor:default"><span class="dot"></span><div><h4>🏋️ ${esc(r.name)}${workoutOn(hSel) ? ' ✓' : ''}</h4><p>${workoutOn(hSel) ? `${workoutOn(hSel).minutes || 0} min · ` : ''}${r.exercises.length} ejercicios</p></div></div>` + exCards(hSel)
+  if (r) h += `<div class="item glass" style="--c:var(--gym);cursor:default"><span class="dot"></span><div><h4>🏋️ ${esc(r.name)}${workoutOn(hSel) ? ' ✓' : ''}</h4><p>${r.focus ? esc(r.focus) + ' · ' : ''}${workoutOn(hSel) ? `${workoutOn(hSel).minutes || 0} min · ` : ''}${r.exercises.length} ejercicios</p></div></div>` + exCards(hSel)
     + (workoutOn(hSel) ? `<button class="textbtn" style="color:var(--mut)" onclick="logSheet(${workoutOn(hSel).id})">Borrar este entrenamiento</button>` : '');
   else if (types.includes('gym')) h += `<div class="item glass" style="--c:var(--gym);cursor:default"><span class="dot"></span><div><h4>🏋️ Gimnasio</h4><p>${hSel === today ? 'Pide tu rutina en Ahora' : 'La rutina se arma ese día con tus ejercicios'}</p></div></div>`;
   if (types.includes('futbol')) h += `<div class="item glass" style="--c:var(--fut);margin-top:8px;cursor:default"><span class="dot"></span><div><h4>⚽ Fútbol</h4><p>Partido semanal</p></div></div>`;
@@ -2156,13 +2181,15 @@ function hRenderDia() {
   if (!logs.length) h += `<p class="hint">${hSel > today ? 'Aún no llega este día.' : 'Nada registrado este día.'}</p>`;
   logs.forEach(l => { const x = logLine(l); h += `<div class="item glass" style="--c:${x.c};margin-bottom:8px" onclick="logSheet(${l.id})"><span class="dot"></span><div><h4>${x.i} ${esc(x.title)}</h4><p>${esc(x.sub)}</p></div></div>`; });
 
-  h += `<button class="plan-btn s" style="margin-top:22px" onclick="libSheet()">📋 Mis ejercicios (${libItems().length})</button>`;
+  h += `<button class="plan-btn s" style="margin-top:22px" onclick="splitSheet()">🗓 Mi rutina semanal</button>
+    <button class="wide" style="margin-top:10px;width:100%" onclick="libSheet()">📋 Mis ejercicios (${libItems().length})</button>`;
   $('#v-sdia').innerHTML = h;
 }
 
 function hRender() {
   if (!H || !UID) return;
   if (hReady && !(H.library || []).length && !H.libSeeded) { H.library = parseLib(LIB_SEED); H.libSeeded = true; }
+  if (hReady && !H.split) { H.split = SPLIT_SEED(); H.schedule.gym = Object.keys(H.split.days).map(Number).sort(); }
   hRenderAhora(); hRenderDia(); hSave();
 }
 function hPick(d) { hSel = d; hRenderDia(); }
@@ -2174,6 +2201,50 @@ function setMode(m) {
   try { localStorage.setItem('secretaria_mode', m); } catch (e) {}
   document.body.classList.toggle('salud', m === 'salud');
   go(curTab);
+}
+
+/* ---- rutina semanal fija ---- */
+const DAYCAP = w => DAYS[w][0].toUpperCase() + DAYS[w].slice(1);
+function splitSheet() {
+  const sp = H.split, dayOf = sid => Object.keys(sp.days).find(w => +sp.days[w] === +sid);
+  let h = `<div class="sheet-head"><h3>🗓 Mi rutina semanal</h3></div>
+    <p class="hint" style="margin-top:-6px">Cada sesión va en un día fijo. Toca una para cambiar el día o los ejercicios.</p>`;
+  Object.entries(sp.sessions).forEach(([sid, x]) => {
+    const w = dayOf(sid);
+    h += `<div class="item glass" style="--c:var(--gym);margin-top:10px" onclick="splitEdit(${sid})"><span class="dot"></span><div>
+      <h4>${esc(x.name)} · ${w != null ? DAYCAP(+w) : 'sin día'}</h4><p>${esc(x.focus)} · ${x.exercises.length} ejercicios</p></div></div>`;
+  });
+  hsOpen(h, true);
+}
+let seDay = null;
+function splitEdit(sid) {
+  const sp = H.split, x = sp.sessions[sid], w = Object.keys(sp.days).find(k => +sp.days[k] === +sid);
+  seDay = w != null ? +w : null;
+  const lines = x.exercises.map(e => `${e.name} | ${e.sets} | ${e.reps}`).join('\n');
+  hsOpen(`<div class="sheet-head"><h3>✎ ${esc(x.name)}</h3><button class="linkbtn" onclick="splitSheet()">‹ Volver</button></div>
+    <p class="flabel">Día</p><div class="dayseg" id="seD">${HDAYS.map(d => `<button data-w="${d}" onclick="sePick(${d})">${HDL[d]}</button>`).join('')}</div>
+    <p class="flabel">Enfoque</p><input id="seF" value="${esc(x.focus)}">
+    <p class="flabel">Ejercicios · nombre | series | reps</p>
+    <textarea id="seT" style="min-height:300px;font-size:14px;line-height:1.6;font-family:ui-monospace,Menlo,monospace">${esc(lines)}</textarea>
+    <p class="hint">Usa los nombres de 📋 Mis ejercicios para que salga la imagen.</p>
+    <button class="btn primary" style="--c:var(--gym)" onclick="splitSave(${sid})">Guardar</button>`, true);
+  seSync();
+}
+function sePick(d) { seDay = d; seSync(); }
+function seSync() { $$('#seD button').forEach(b => b.classList.toggle('on', +b.dataset.w === seDay)); }
+function splitSave(sid) {
+  const sp = H.split, x = sp.sessions[sid];
+  const ex = $('#seT').value.split('\n').map(l => l.split('|').map(v => v.trim())).filter(a => a[0]).map(([name, sets, reps]) => {
+    const old = x.exercises.find(e => normName(e.name) === normName(name)) || {};
+    const it = libFind(name);
+    return {...old, name: it ? it.name : name, sets: parseInt(sets) || old.sets || 3, reps: reps || old.reps || '10'};
+  });
+  if (!ex.length) { toast('Agrega al menos un ejercicio'); return; }
+  x.exercises = ex; x.focus = $('#seF').value.trim() || x.focus;
+  Object.keys(sp.days).forEach(k => { if (+sp.days[k] === +sid) delete sp.days[k]; });
+  if (seDay != null) { const other = sp.days[seDay]; sp.days[seDay] = +sid; if (other && +other !== +sid) toast(`${sp.sessions[other].name} quedó sin día`); }
+  H.schedule.gym = Object.keys(sp.days).map(Number).sort();
+  render(); splitSheet(); toast(`✓ ${x.name} guardada`);
 }
 
 /* ---- entrenamiento ---- */
@@ -2499,7 +2570,8 @@ function hQueue(add, items) {
     const d = new Date(N); d.setDate(d.getDate() + i); const day = isoDay(d);
     if (!hTypes(day).includes('gym') || workoutOn(day)) return;
     const wd = d.getDay(), t = dateAt(day, wd === 0 || wd === 6 ? '10:00' : '18:35');
-    add(`hg-${day}`, t.getTime(), 'Hoy toca gimnasio 💪', 'Abre Salud y pide tu rutina de hoy: la armo con tus ejercicios.');
+    const sp = splitFor(day);
+    add(`hg-${day}`, t.getTime(), 'Hoy toca gimnasio 💪', sp ? `${sp.name}: ${sp.focus}. Abre Salud para ver tus ejercicios.` : 'Abre Salud y pide tu rutina de hoy: la armo con tus ejercicios.');
   });
   const lastW = weights().slice(-1)[0];
   const x = new Date(N); x.setHours(12, 0, 0, 0);
@@ -2572,7 +2644,7 @@ document.addEventListener('visibilitychange', async () => {
 setInterval(render, 15000);
 
 /* Funciones usadas desde el HTML */
-Object.assign(window, {priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
+Object.assign(window, {sePick, splitSheet, splitEdit, splitSave, seSync, priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
 </script>
 </body>
 </html>
