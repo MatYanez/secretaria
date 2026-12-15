@@ -139,6 +139,9 @@ body.salud .modebtn{background:linear-gradient(145deg,rgba(180,243,75,.5),rgba(4
 .libitem{display:flex;gap:12px;align-items:center;padding:8px 10px;border-radius:18px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);margin-top:6px}
 .libitem b{font-size:16px;font-weight:700}
 .exnum{font-size:13px;font-weight:800;letter-spacing:.06em;color:var(--gym);text-transform:uppercase}
+.tip{border-radius:16px;padding:10px 14px;background:rgba(180,243,75,.1);border:1px solid rgba(180,243,75,.35);font-size:15px;font-weight:600;margin:8px 0 4px;line-height:1.35}
+.tip b{color:var(--fut)}
+.libitem .lw{margin-left:auto;color:var(--gym);font-weight:800;font-size:15px;white-space:nowrap}
 .lasttime{border-radius:16px;padding:10px 14px;background:rgba(46,230,197,.1);border:1px solid rgba(46,230,197,.3);font-size:15px;font-weight:600;margin:8px 0 4px}
 
 /* Modo Salud */
@@ -2071,14 +2074,41 @@ function altsOf(name, exclude) {
   const pool = grp ? grp.map(x => libFind(x)).filter(Boolean) : libItems().filter(x => it && x.group === it.group);
   return pool.filter(x => normName(x.name) !== n && !ex.has(normName(x.name)));
 }
-function lastTimeOf(name) {
+/* Lo último que hiciste en un ejercicio (antes de "antesDe", si se indica). Incluye el peso que ajustes a mano en 📋 Mis ejercicios */
+function lastTimeOf(name, antesDe) {
   const n = normName(name);
+  let found = null;
   for (let i = H.logs.length - 1; i >= 0; i--) {
     const l = H.logs[i];
-    if (l.t === 'workout') { const e = (l.exercises || []).find(x => normName(x.name) === n); if (e) return {...e, day: l.day}; }
+    if (l.t !== 'workout' || (antesDe && l.day >= antesDe)) continue;
+    const e = (l.exercises || []).find(x => normName(x.name) === n); if (e) { found = {...e, day: l.day}; break; }
   }
-  return null;
+  const b = (H.wbase || {})[n];
+  if (b && (!antesDe || b.day <= antesDe) && (!found || b.day >= found.day)) return {...b, manual: true};
+  return found;
 }
+/* Recomendación para progresar (sobrecarga progresiva) */
+function recOf(e, last) {
+  const reps = String(e.reps || ''), nums = (reps.match(/\d+/g) || []).map(Number);
+  const lo = nums[0] || 10, hi = nums[1] || lo;
+  const isMin = /min/i.test(reps), isSec = /\bs\b|seg/i.test(reps) && !isMin;
+  const grp = (libFind(e.name) || {}).group || '';
+  const step = /inferior/i.test(grp) ? 5 : 2.5;
+  if (isMin) return last ? `Mantén ${lo} min y sube 1 nivel de resistencia o inclinación. Cuando te resulte cómodo, suma 2 min.` : `Ritmo en que puedas hablar entrecortado. Si te sobra aire, sube la resistencia.`;
+  if (isSec) return last && last.reps >= hi ? `Ya aguantas ${last.reps} s: hoy prueba <b>${last.reps + 5} s</b> por serie.` : `Busca llegar a <b>${hi} s</b> con el cuerpo recto, sin que caiga la cadera.`;
+  if (!last) return `Primera vez: elige un peso con el que termines las ${hi} reps sintiendo que te quedaban <b>2 más</b>. Técnica antes que kilos.`;
+  const w = last.weight || 0;
+  if (!w) return last.reps >= hi ? `Hiciste ${last.reps} reps: hoy suma <b>2 reps</b> por serie o agrega un peso liviano.` : `Busca llegar a <b>${hi} reps</b> en todas las series.`;
+  if (last.reps >= hi && last.sets >= (e.sets || 1)) return `Completaste ${last.sets}×${last.reps} con ${kg(w)} kg: sube a <b>${kg(w + step)} kg</b> y apunta a ${lo} reps.`;
+  if (last.reps < lo) return `Mantén <b>${kg(w)} kg</b> y busca llegar a ${lo} reps en todas las series antes de subir.`;
+  return `Mantén <b>${kg(w)} kg</b> y suma 1 rep por serie. Al llegar a ${hi}, subes a ${kg(w + step)} kg.`;
+}
+const recWeight = (e, last) => {
+  if (!last || !last.weight) return last && last.weight;
+  const nums = (String(e.reps || '').match(/\d+/g) || []).map(Number), hi = nums[1] || nums[0] || 10;
+  const grp = (libFind(e.name) || {}).group || '', step = /inferior/i.test(grp) ? 5 : 2.5;
+  return last.reps >= hi && last.sets >= (e.sets || 1) ? last.weight + step : last.weight;
+};
 function libToText() {
   const by = {}; libItems().forEach(x => (by[x.group] = by[x.group] || []).push(x));
   return Object.entries(by).map(([g, xs]) => `# ${g}\n` + xs.map(x => x.name + (x.img ? ' | ' + x.img : '')).join('\n')).join('\n');
@@ -2295,14 +2325,15 @@ function hsOpen(html, tall) { $('#hsBody').innerHTML = html; $('#hs').classList.
 function exSheet(i) { exOpen(isoDay(now()), i); }
 function exOpen(day, i) {
   const r = routineFor(day); if (!r) return;
-  const e = r.exercises[i], d = exDone(day, i, e.name) || {}, last = lastTimeOf(e.name), future = day > isoDay(now());
-  const w = d.weight ?? (last && last.weight) ?? '';
+  const e = r.exercises[i], d = exDone(day, i, e.name) || {}, last = lastTimeOf(e.name, day), future = day > isoDay(now());
+  const w = d.weight ?? recWeight(e, last) ?? '';
   hsOpen(`<p class="exnum">Ejercicio ${i + 1} de ${r.exercises.length}</p>
     <div class="sheet-head" style="margin-top:4px"><h3>${esc(e.name)}</h3></div>
     ${thumbOf(e.name, 'bigimg')}
     <p class="para" style="margin:0"><b>${e.sets} × ${esc(String(e.reps))}</b>${e.rest ? ' · descanso ' + esc(String(e.rest)) : ''}</p>
     ${e.note ? `<p class="hint" style="margin-top:4px">${esc(e.note)}</p>` : ''}
-    ${last && last.day !== day ? `<div class="lasttime">Última vez (${esc(fmtDay(last.day))}): ${last.sets} × ${last.reps}${last.weight ? ' · ' + kg(last.weight) + ' kg' : ''}</div>` : ''}
+    ${last ? `<div class="lasttime">${last.manual ? 'Último peso (ajustado)' : `Última vez (${esc(fmtDay(last.day))})`}: ${last.sets} × ${last.reps}${last.weight ? ' · ' + kg(last.weight) + ' kg' : ''}</div>` : ''}
+    <div class="tip">💡 ${recOf(e, last)}</div>
     ${future ? `<p class="hint">Podrás registrarlo ese día.</p>` : `
     <div class="grid3"><div><p class="flabel">Series</p><input type="number" inputmode="numeric" id="exS" value="${d.sets ?? e.sets ?? 3}"></div>
     <div><p class="flabel">Reps</p><input type="number" inputmode="numeric" id="exR" value="${d.reps ?? (parseInt(e.reps) || 10)}"></div>
@@ -2331,8 +2362,8 @@ function exStore(day, i, v) {
 function exQuick(day, i) {
   const r = routineFor(day), e = r.exercises[i];
   if (exDone(day, i, e.name)) { exUndo(day, i); return; }
-  const last = lastTimeOf(e.name);
-  exStore(day, i, {sets: e.sets || 0, reps: parseInt(e.reps) || 0, weight: (last && last.weight) || 0});
+  const last = lastTimeOf(e.name, day);
+  exStore(day, i, {sets: e.sets || 0, reps: parseInt(e.reps) || 0, weight: recWeight(e, last) || 0});
 }
 let altPick = null;
 function exAlt(day, i) {
@@ -2395,11 +2426,30 @@ function libSheet() {
   let h = `<div class="sheet-head"><h3>📋 Mis ejercicios</h3><button class="linkbtn" onclick="libEdit()">✎ Editar</button></div>
     <p class="hint" style="margin-top:-6px">${libItems().length} ejercicios. La rutina de cada día se arma solo con estos.</p>`;
   Object.entries(by).forEach(([g, xs]) => {
-    h += `<div class="libgrp"><p class="label" style="margin:0 4px">${esc(g)}</p>${xs.map(x => `<div class="libitem">${imgOf(x) ? `<img class="thumb" src="${esc(imgOf(x))}" alt="" loading="lazy">` : '<span class="thumb ph">🏃</span>'}<b>${esc(x.name)}</b></div>`).join('')}</div>`;
+    h += `<div class="libgrp"><p class="label" style="margin:0 4px">${esc(g)}</p>${xs.map(x => { const lt = lastTimeOf(x.name); return `<div class="libitem" style="cursor:pointer" onclick="libEx('${esc(x.name).replace(/'/g, '&#39;')}')">${imgOf(x) ? `<img class="thumb" src="${esc(imgOf(x))}" alt="" loading="lazy">` : '<span class="thumb ph">🏃</span>'}<b>${esc(x.name)}</b>${lt && lt.weight ? `<span class="lw">${kg(lt.weight)} kg</span>` : ''}</div>`; }).join('')}</div>`;
   });
   if (!libItems().length) h += `<p class="hint">Aún no tienes ejercicios.</p>`;
   h += `<button class="textbtn" style="color:var(--mut)" onclick="libReset()">Usar la lista sugerida</button>`;
   hsOpen(h, true);
+}
+function libEx(name) {
+  const it = libFind(name) || {name}, lt = lastTimeOf(it.name), n = normName(it.name);
+  const hist = H.logs.filter(l => l.t === 'workout').map(l => ({day: l.day, e: (l.exercises || []).find(x => normName(x.name) === n)})).filter(x => x.e).slice(-5).reverse();
+  hsOpen(`<div class="sheet-head"><h3>${esc(it.name)}</h3><button class="linkbtn" onclick="libSheet()">‹ Volver</button></div>
+    ${thumbOf(it.name, 'bigimg')}
+    <p class="flabel">Peso que usaste la última vez</p>
+    <div class="grid3"><div><p class="flabel">Kg</p><input type="number" inputmode="decimal" step="0.5" id="lbW" value="${lt && lt.weight ? lt.weight : ''}" placeholder="—"></div>
+    <div><p class="flabel">Series</p><input type="number" inputmode="numeric" id="lbS" value="${lt ? lt.sets : 3}"></div>
+    <div><p class="flabel">Reps</p><input type="number" inputmode="numeric" id="lbR" value="${lt ? lt.reps : 10}"></div></div>
+    <button class="btn primary" style="--c:var(--gym)" onclick="libExSave('${esc(it.name).replace(/'/g, '&#39;')}')">Guardar</button>
+    ${hist.length ? `<p class="label">Historial</p>${hist.map(x => `<div class="libitem"><b>${esc(fmtDay(x.day))}</b><span class="lw">${x.e.sets} × ${x.e.reps}${x.e.weight ? ' · ' + kg(x.e.weight) + ' kg' : ''}</span></div>`).join('')}` : `<p class="hint" style="margin-top:12px">Aún no lo registras en un entrenamiento.</p>`}`, true);
+}
+function libExSave(name) {
+  const num = id => parseFloat(String($(id).value).replace(',', '.'));
+  H.wbase = H.wbase || {};
+  const v = {name, weight: num('#lbW') || 0, sets: num('#lbS') || 0, reps: num('#lbR') || 0, day: isoDay(now())};
+  H.wbase[normName(name)] = v;
+  render(); libSheet(); toast(`✓ ${name}${v.weight ? ' · ' + kg(v.weight) + ' kg' : ''}`);
 }
 function libEdit() {
   hsOpen(`<div class="sheet-head"><h3>✎ Editar ejercicios</h3><button class="linkbtn" onclick="libSheet()">‹ Volver</button></div>
@@ -2717,7 +2767,7 @@ document.addEventListener('visibilitychange', async () => {
 setInterval(render, 15000);
 
 /* Funciones usadas desde el HTML */
-Object.assign(window, {exQuick, exAlt, altSel, altDo, sePick, splitSheet, splitEdit, splitSave, seSync, priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
+Object.assign(window, {libEx, libExSave, exQuick, exAlt, altSel, altDo, sePick, splitSheet, splitEdit, splitSave, seSync, priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
 </script>
 </body>
 </html>
