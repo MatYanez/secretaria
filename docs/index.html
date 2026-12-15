@@ -131,9 +131,11 @@ body.salud .modebtn{background:linear-gradient(145deg,rgba(180,243,75,.5),rgba(4
 .mdot{width:14px;height:14px;border-radius:50%;flex:none}
 
 /* Ejercicios con imagen */
-.thumb{width:56px;height:56px;border-radius:14px;background:#fff;object-fit:contain;flex:none}
+.thumb{width:56px;height:56px;border-radius:14px;background:#000;object-fit:cover;flex:none}
+.dk{filter:invert(1) hue-rotate(180deg)}
 .thumb.ph{display:grid;place-items:center;font-size:24px;background:rgba(255,255,255,.08)}
-.bigimg{width:100%;max-height:260px;object-fit:contain;background:#fff;border-radius:22px;margin:4px 0 12px;display:block}
+.bigwrap{width:100%;height:320px;border-radius:22px;margin:4px 0 12px;overflow:hidden;background:#000}
+.bigwrap img{width:100%;height:100%;object-fit:cover;transform:scale(1.12);display:block}
 .libgrp{margin-top:16px}
 .libitem{display:flex;gap:12px;align-items:center;padding:8px 10px;border-radius:18px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);margin-top:6px}
 .libitem b{font-size:16px;font-weight:700}
@@ -161,14 +163,19 @@ body.salud .wide.cyan{background:rgba(46,230,197,.16);border-color:rgba(46,230,1
 .ex h4{font-size:18px;font-weight:700}
 .ex p{font-size:14px;color:var(--mut);font-weight:600;margin-top:2px}
 .excard{border-radius:24px;overflow:hidden;margin-top:12px;cursor:pointer;position:relative;padding:0}
-.excard .eimg{width:100%;height:200px;object-fit:contain;background:#fff;display:block}
+.excard .ewrap{height:260px;overflow:hidden;background:#000}
+.excard .eimg{width:100%;height:100%;object-fit:cover;transform:scale(1.12);display:block}
 .excard .eph{height:96px;display:grid;place-items:center;font-size:40px;background:rgba(255,255,255,.06)}
 .excard .exb{padding:14px 18px 16px}
 .excard h4{font-size:20px;font-weight:800;line-height:1.2}
 .excard p{font-size:15px;color:var(--mut);font-weight:600;margin-top:4px}
 .excard .reg{color:var(--gym);font-weight:800}
 .excard .num{position:absolute;top:10px;left:10px;min-width:32px;height:32px;padding:0 8px;border-radius:16px;background:rgba(11,11,13,.75);color:#fff;font-weight:800;font-size:15px;display:grid;place-items:center;backdrop-filter:blur(8px)}
-.excard .ok{position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;background:var(--gym);color:#0b0b0d;font-weight:900;display:grid;place-items:center;box-shadow:0 0 16px var(--gym)}
+.excard .ok{position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:rgba(11,11,13,.6);color:#0b0b0d;font:inherit;font-size:18px;font-weight:900;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(8px)}
+.excard.done .ok{background:var(--gym);border-color:var(--gym);box-shadow:0 0 16px var(--gym)}
+.altitem{display:flex;gap:12px;align-items:center;padding:8px 10px;border-radius:18px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);margin-top:8px;cursor:pointer}
+.altitem.on{border-color:var(--gym);background:rgba(46,230,197,.12)}
+.altitem b{font-size:16px;font-weight:700}
 .excard.done .eimg{opacity:.6}
 .spark{width:100%;height:60px;margin-top:8px;display:block}
 .hcard{border-radius:24px;padding:16px 18px;margin-top:12px}
@@ -2036,7 +2043,30 @@ function libFind(name) {
   const n = normName(name), items = libItems();
   return items.find(x => normName(x.name) === n) || items.find(x => n && (normName(x.name).includes(n) || n.includes(normName(x.name))));
 }
-const thumbOf = (name, cls) => { const it = libFind(name); return it && it.img ? `<img class="${cls || 'thumb'}" src="${esc(it.img)}" alt="" loading="lazy">` : (cls ? '' : '<span class="thumb ph">🏋️</span>'); };
+const thumbOf = (name, cls) => {
+  const it = libFind(name);
+  if (cls === 'bigimg') return it && it.img ? `<div class="bigwrap"><img class="dk" src="${esc(it.img)}" alt=""></div>` : '';
+  return it && it.img ? `<img class="${cls || 'thumb'} dk" src="${esc(it.img)}" alt="" loading="lazy">` : (cls ? '' : '<span class="thumb ph">🏋️</span>');
+};
+/* Reemplazos permitidos: solo ejercicios de tu lista que trabajan lo mismo */
+const ALT_GROUPS = [
+  ['Prensa de piernas', 'Sentadilla goblet con mancuerna'],
+  ['Peso muerto rumano', 'Curl de piernas sentado'],
+  ['Puente de glúteo a una pierna', 'Puente de glúteo con peso corporal', 'Abducción de cadera en máquina'],
+  ['Jalón con agarre ancho', 'Remo en máquina', 'Jalón dorsal con brazos rectos'],
+  ['Press de banca inclinado con barra', 'Press de banca inclinado con mancuernas'],
+  ['Press de hombro con mancuernas', 'Elevación lateral con mancuernas', 'Elevaciones posteriores (pájaro)'],
+  ['Curl alterno con mancuernas', 'Curl con cuerda en polea'],
+  ['Extensión de tríceps en polea', 'Extensión de tríceps en polea con cuerda'],
+  ['Plancha', 'Superman en cuadrupedia', 'Crunch'],
+  ['Bicicleta estática por intervalos', 'Caminata en cinta con inclinación', 'Elíptica']];
+function altsOf(name, exclude) {
+  const n = normName(name), ex = new Set((exclude || []).map(normName));
+  const grp = ALT_GROUPS.find(g => g.some(x => normName(x) === n));
+  const it = libFind(name);
+  const pool = grp ? grp.map(x => libFind(x)).filter(Boolean) : libItems().filter(x => it && x.group === it.group);
+  return pool.filter(x => normName(x.name) !== n && !ex.has(normName(x.name)));
+}
 function lastTimeOf(name) {
   const n = normName(name);
   for (let i = H.logs.length - 1; i >= 0; i--) {
@@ -2074,9 +2104,10 @@ function exCards(day) {
   const r = routineFor(day); if (!r) return '';
   return r.exercises.map((e, i) => {
     const d = exDone(day, i, e.name), it = libFind(e.name), last = d ? null : lastTimeOf(e.name);
+    const canLog = day <= isoDay(now());
     return `<div class="excard glass ${d ? 'done' : ''}" onclick="exOpen('${day}',${i})">
-      ${it && it.img ? `<img class="eimg" src="${esc(it.img)}" alt="" loading="lazy">` : '<div class="eph">🏋️</div>'}
-      <span class="num">${i + 1}</span>${d ? '<span class="ok">✓</span>' : ''}
+      ${it && it.img ? `<div class="ewrap"><img class="eimg dk" src="${esc(it.img)}" alt="" loading="lazy"></div>` : '<div class="eph">🏋️</div>'}
+      <span class="num">${i + 1}</span>${canLog ? `<button class="ok" onclick="event.stopPropagation();exQuick('${day}',${i})" aria-label="Listo">${d ? '✓' : ''}</button>` : ''}
       <div class="exb"><h4>${esc(e.name)}</h4>
       ${d ? `<p class="reg">${d.sets} × ${d.reps}${d.weight ? ' · ' + kg(d.weight) + ' kg' : ''}</p>`
           : `<p>${e.sets} × ${esc(String(e.reps))}${e.rest ? ' · descanso ' + esc(String(e.rest)) : ''}${last && last.weight ? ' · últ. ' + kg(last.weight) + ' kg' : ''}</p>`}</div></div>`;
@@ -2251,7 +2282,7 @@ function splitSave(sid) {
 function startSession() {
   const today = isoDay(now()), r = routineFor(today);
   if (!r || H.session) return;
-  H.session = {day: today, plan: r, start: Date.now(), done: {}};
+  H.session = {day: today, plan: JSON.parse(JSON.stringify(r)), start: Date.now(), done: {}};
 }
 function cancelSession() { H.session = null; render(); toast('Entrenamiento cancelado'); }
 
@@ -2272,12 +2303,15 @@ function exOpen(day, i) {
     <div class="grid3"><div><p class="flabel">Series</p><input type="number" inputmode="numeric" id="exS" value="${d.sets ?? e.sets ?? 3}"></div>
     <div><p class="flabel">Reps</p><input type="number" inputmode="numeric" id="exR" value="${d.reps ?? (parseInt(e.reps) || 10)}"></div>
     <div><p class="flabel">Kg</p><input type="number" inputmode="decimal" step="0.5" id="exW" value="${w}" placeholder="—"></div></div>
-    <button class="btn primary" style="--c:var(--gym)" onclick="exSave('${day}',${i})">✓ Guardar</button>
-    ${d.sets != null ? `<button class="textbtn" onclick="exUndo('${day}',${i})">Quitar registro</button>` : ''}`}`, true);
+    <button class="btn primary" style="--c:var(--gym)" onclick="exSave('${day}',${i})">✓ Listo</button>
+    ${d.sets != null ? `<button class="textbtn" onclick="exUndo('${day}',${i})">Desmarcar</button>` : ''}`}
+    ${workoutOn(day) ? '' : altsOf(e.name, r.exercises.map(x => x.name)).length ? `<button class="wide" style="margin-top:10px;width:100%" onclick="exAlt('${day}',${i})">⇄ Cambiar ejercicio</button>` : `<p class="hint" style="text-align:center;margin-top:10px">Sin reemplazo: lo que trabaja lo mismo ya está en la rutina.</p>`}`, true);
 }
 function exSave(day, i) {
   const num = id => parseFloat(String($(id).value).replace(',', '.'));
-  const v = {sets: num('#exS') || 0, reps: num('#exR') || 0, weight: num('#exW') || 0};
+  exStore(day, i, {sets: num('#exS') || 0, reps: num('#exR') || 0, weight: num('#exW') || 0});
+}
+function exStore(day, i, v) {
   const r = routineFor(day), name = r.exercises[i].name, wo = workoutOn(day);
   if (wo) {
     wo.exercises = wo.exercises || [];
@@ -2288,6 +2322,41 @@ function exSave(day, i) {
     H.session.done[i] = v;
   }
   closeAll(); render(); toast(`✓ ${name}${v.weight ? ' · ' + kg(v.weight) + ' kg' : ''}`);
+}
+/* Botón ✓ de la card: marca listo con lo planificado (y tu último peso) o lo desmarca */
+function exQuick(day, i) {
+  const r = routineFor(day), e = r.exercises[i];
+  if (exDone(day, i, e.name)) { exUndo(day, i); return; }
+  const last = lastTimeOf(e.name);
+  exStore(day, i, {sets: e.sets || 0, reps: parseInt(e.reps) || 0, weight: (last && last.weight) || 0});
+}
+let altPick = null;
+function exAlt(day, i) {
+  const r = routineFor(day), e = r.exercises[i], alts = altsOf(e.name, r.exercises.map(x => x.name));
+  altPick = null;
+  const future = day > isoDay(now());
+  hsOpen(`<div class="sheet-head"><h3>⇄ Cambiar</h3><button class="linkbtn" onclick="exOpen('${day}',${i})">‹ Volver</button></div>
+    <p class="hint" style="margin-top:-6px">En vez de <b>${esc(e.name)}</b> puedes hacer solo estos (trabajan lo mismo):</p>
+    ${alts.map((x, k) => `<div class="altitem" data-k="${k}" onclick="altSel(${k})">${x.img ? `<img class="thumb dk" src="${esc(x.img)}" alt="" loading="lazy">` : '<span class="thumb ph">🏃</span>'}<b>${esc(x.name)}</b></div>`).join('')}
+    <div class="btnrow" style="margin-top:14px">
+      ${future ? '' : `<button class="wide" onclick="altDo('${day}',${i},false)">Solo hoy</button>`}
+      <button class="wide cyan" onclick="altDo('${day}',${i},true)">Siempre</button></div>`, true);
+  window._alts = alts;
+}
+function altSel(k) { altPick = k; $$('#hsBody .altitem').forEach(b => b.classList.toggle('on', +b.dataset.k === k)); }
+function altDo(day, i, always) {
+  if (altPick == null) { toast('Elige un ejercicio'); return; }
+  const r = routineFor(day), old = r.exercises[i].name, nu = window._alts[altPick].name;
+  if (always && r.sid && H.split.sessions[r.sid]) {
+    const ses = H.split.sessions[r.sid], k = ses.exercises.findIndex(x => normName(x.name) === normName(old));
+    if (k >= 0) ses.exercises[k] = {...ses.exercises[k], name: nu};
+  }
+  if (day === isoDay(now()) && (!always || H.session)) {
+    if (!H.session) startSession();
+    H.session.plan.exercises[i] = {...H.session.plan.exercises[i], name: nu};
+    delete H.session.done[i];
+  }
+  render(); exOpen(day, i); toast(`⇄ ${nu}${always ? ' · desde ahora' : ' · solo hoy'}`);
 }
 function exUndo(day, i) {
   const r = routineFor(day), name = r.exercises[i].name, wo = workoutOn(day);
@@ -2322,7 +2391,7 @@ function libSheet() {
   let h = `<div class="sheet-head"><h3>📋 Mis ejercicios</h3><button class="linkbtn" onclick="libEdit()">✎ Editar</button></div>
     <p class="hint" style="margin-top:-6px">${libItems().length} ejercicios. La rutina de cada día se arma solo con estos.</p>`;
   Object.entries(by).forEach(([g, xs]) => {
-    h += `<div class="libgrp"><p class="label" style="margin:0 4px">${esc(g)}</p>${xs.map(x => `<div class="libitem">${x.img ? `<img class="thumb" src="${esc(x.img)}" alt="" loading="lazy">` : '<span class="thumb ph">🏃</span>'}<b>${esc(x.name)}</b></div>`).join('')}</div>`;
+    h += `<div class="libgrp"><p class="label" style="margin:0 4px">${esc(g)}</p>${xs.map(x => `<div class="libitem">${x.img ? `<img class="thumb dk" src="${esc(x.img)}" alt="" loading="lazy">` : '<span class="thumb ph">🏃</span>'}<b>${esc(x.name)}</b></div>`).join('')}</div>`;
   });
   if (!libItems().length) h += `<p class="hint">Aún no tienes ejercicios.</p>`;
   h += `<button class="textbtn" style="color:var(--mut)" onclick="libReset()">Usar la lista sugerida</button>`;
@@ -2644,7 +2713,7 @@ document.addEventListener('visibilitychange', async () => {
 setInterval(render, 15000);
 
 /* Funciones usadas desde el HTML */
-Object.assign(window, {sePick, splitSheet, splitEdit, splitSave, seSync, priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
+Object.assign(window, {exQuick, exAlt, altSel, altDo, sePick, splitSheet, splitEdit, splitSave, seSync, priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
 </script>
 </body>
 </html>
