@@ -2024,20 +2024,38 @@ function stepsCard(today) {
       <div style="display:flex;gap:4px;align-items:flex-end;height:46px">${wk.map(o => `<i style="display:block;width:8px;border-radius:4px;height:${Math.max(4, o.v / mx * 46)}px;background:${o.v >= goal ? 'var(--gym)' : 'rgba(255,255,255,.25)'}"></i>`).join('')}</div></div></div>`;
 }
 function stepsGoal() { H.stepGoal = parseInt($('#stG').value) || 8000; closeAll(); render(); }
-async function stepsRefresh() { await stepsPull(); closeAll(); render(); toast('👟 Pasos actualizados'); }
-function stepsHelp() {
+async function stepsRefresh() { await stepsPull(); render(); stepsHelp(true); toast('👟 Pasos actualizados'); }
+let stMonth = null;
+function stepsMonth(delta) { const [y, m] = stMonth.split('-').map(Number); const d = new Date(y, m - 1 + delta, 1); stMonth = isoDay(d).slice(0, 7); stepsHelp(true); }
+function stepsHelp(keep) {
+  const today = isoDay(now());
+  if (!keep || !stMonth) stMonth = today.slice(0, 7);
+  const goal = H.stepGoal || 8000, [y, m] = stMonth.split('-').map(Number), nd = new Date(y, m, 0).getDate();
+  const days = [];
+  for (let k = 1; k <= nd; k++) { const d = `${stMonth}-${String(k).padStart(2, '0')}`; if (d <= today) days.push({d, v: stepsOn(d)}); }
+  const withV = days.filter(o => o.v != null), tot = withV.reduce((a, o) => a + o.v, 0), mx = Math.max(goal, ...withV.map(o => o.v));
+  const mName = new Date(y, m - 1, 1).toLocaleDateString('es-CL', {month: 'long', year: 'numeric'});
   const url = (CFG.workerUrl || '').replace(/\/$/, '') + '/pasos';
-  hsOpen(`<div class="sheet-head"><h3>👟 Pasos desde Salud</h3></div>
-    <p class="hint" style="margin-top:-6px">Un atajo del iPhone lee tus pasos en Salud y los manda acá solo.</p>
+  hsOpen(`<div class="sheet-head"><h3>👟 Pasos</h3></div>
+    <div class="hrow" style="margin:-4px 0 10px"><button class="mini" onclick="stepsMonth(-1)">‹</button><b style="font-size:18px">${mName[0].toUpperCase() + mName.slice(1)}</b><button class="mini" onclick="stepsMonth(1)" ${stMonth >= today.slice(0, 7) ? 'disabled style="opacity:.3"' : ''}>›</button></div>
+    ${withV.length ? `<div class="grid3" style="margin-bottom:10px">
+      <div class="hcard glass" style="margin:0;padding:12px;text-align:center"><b style="font-size:20px">${fmtN(tot)}</b><p class="hint" style="margin:2px 0 0">total</p></div>
+      <div class="hcard glass" style="margin:0;padding:12px;text-align:center"><b style="font-size:20px">${fmtN(tot / withV.length)}</b><p class="hint" style="margin:2px 0 0">promedio</p></div>
+      <div class="hcard glass" style="margin:0;padding:12px;text-align:center"><b style="font-size:20px">${withV.filter(o => o.v >= goal).length}</b><p class="hint" style="margin:2px 0 0">días en meta</p></div></div>
+    ${days.slice().reverse().map(o => `<div style="display:flex;align-items:center;gap:10px;margin:6px 0"><span style="width:64px;font-size:14px;color:var(--mut);font-weight:600">${esc(fmtDay(o.d))}</span>
+      <div style="flex:1;height:10px;border-radius:5px;background:rgba(255,255,255,.07);overflow:hidden"><div style="height:100%;width:${o.v ? o.v / mx * 100 : 0}%;background:${o.v >= goal ? 'var(--gym)' : 'rgba(255,255,255,.35)'};border-radius:5px"></div></div>
+      <b style="width:58px;text-align:right;font-size:15px">${o.v != null ? fmtN(o.v) : '—'}</b></div>`).join('')}`
+    : '<p class="hint">Sin pasos este mes. Importa con el atajo "Importar pasos".</p>'}
+    <p class="flabel" style="margin-top:16px">Meta diaria</p><input type="number" inputmode="numeric" id="stG" value="${goal}">
+    <button class="btn primary" style="--c:var(--gym)" onclick="stepsGoal()">Guardar meta</button>
+    <button class="textbtn" onclick="stepsRefresh()">↻ Actualizar ahora</button>
+    <details style="margin-top:10px"><summary class="hint" style="cursor:pointer">Cómo conectar con Salud</summary>
     <ol class="para" style="padding-left:20px;line-height:1.5;font-size:15px">
       <li>App <b>Atajos</b> → <b>Automatización</b> → <b>+</b> → <b>Hora del día</b>: 22:00, diariamente → <b>Ejecutar inmediatamente</b> → Nuevo atajo en blanco.</li>
       <li>Acción <b>Buscar muestras de salud</b>: Tipo <i>Pasos</i>, Fecha de inicio <i>es hoy</i>, Agrupar por <i>Día</i>.</li>
       <li>Acción <b>Calcular estadísticas</b>: <i>Suma</i> de Muestras de salud.</li>
       <li>Acción <b>Obtener contenido de URL</b>: <span style="word-break:break-all">${esc(url)}</span> · Método <i>POST</i> · Cuerpo <i>JSON</i> con <b>key</b> (texto: tu STEPS_KEY) y <b>pasos</b> (número: Estadísticas).</li>
-      <li>Repite la automatización a las 13:00 para que también se actualice de día.</li></ol>
-    <p class="flabel">Meta diaria</p><input type="number" inputmode="numeric" id="stG" value="${H.stepGoal || 8000}">
-    <button class="btn primary" style="--c:var(--gym)" onclick="stepsGoal()">Guardar meta</button>
-    <button class="textbtn" onclick="stepsRefresh()">↻ Actualizar ahora</button>`, true);
+      <li>Repite la automatización a las 13:00 para que también se actualice de día.</li></ol></details>`, true);
 }
 function hSave() {
   if (!hReady || !UID || !H) return;
@@ -2968,7 +2986,7 @@ document.addEventListener('visibilitychange', async () => {
 setInterval(render, 15000);
 
 /* Funciones usadas desde el HTML */
-Object.assign(window, {stepsHelp, stepsGoal, stepsRefresh, sesSum, posSheet, posSel, posDo, posUndo, libEx, libExSave, exQuick, exAlt, altSel, altDo, sePick, splitSheet, splitEdit, splitSave, seSync, priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
+Object.assign(window, {stepsMonth, stepsHelp, stepsGoal, stepsRefresh, sesSum, posSheet, posSel, posDo, posUndo, libEx, libExSave, exQuick, exAlt, altSel, altDo, sePick, splitSheet, splitEdit, splitSave, seSync, priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
 </script>
 </body>
 </html>
