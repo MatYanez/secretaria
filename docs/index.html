@@ -1995,6 +1995,49 @@ async function hPull() {
     }
   } catch (e) { console.warn('salud', e); }
   hReady = true;
+  stepsPull();
+}
+/* ---- pasos (llegan desde un atajo del iPhone vía el worker) ---- */
+let STEPS = {}, stepsAt = 0;
+async function stepsPull() {
+  try {
+    const s = await getDoc(doc(db, 'users', UID, 'salud', 'pasos'));
+    if (s.exists()) {
+      const d = s.data(); STEPS = {};
+      Object.entries(d.days || {}).forEach(([k, v]) => { STEPS[`${k.slice(1, 5)}-${k.slice(5, 7)}-${k.slice(7, 9)}`] = +v || 0; });
+      stepsAt = d.updatedAt || 0;
+      if (MODE === 'salud') render();
+    }
+  } catch (e) { console.warn('pasos', e); }
+}
+const stepsOn = day => STEPS[day];
+const fmtN = n => Math.round(n).toLocaleString('es-CL');
+function stepsCard(today) {
+  const goal = H.stepGoal || 8000, v = stepsOn(today);
+  if (v == null && !Object.keys(STEPS).length) return `<div class="hcard glass"><div class="hrow"><div><p class="label" style="margin:0 0 4px">Pasos</p><b style="font-size:20px">👟 Conectar con Salud</b></div><button class="minibtn" onclick="stepsHelp()">Cómo</button></div></div>`;
+  const wk = []; const x = dayDate(today); x.setDate(x.getDate() - 6);
+  for (let k = 0; k < 7; k++) { const d = isoDay(x); wk.push({d, v: stepsOn(d) || 0}); x.setDate(x.getDate() + 1); }
+  const mx = Math.max(goal, ...wk.map(o => o.v));
+  return `<div class="hcard glass" onclick="stepsHelp()" style="cursor:pointer"><div class="hrow" style="align-items:flex-end"><div>
+      <p class="label" style="margin:0 0 4px">Pasos hoy</p><b style="font-size:30px">👟 ${v != null ? fmtN(v) : '—'}</b>
+      <p class="hint" style="margin:4px 0 0">${v != null ? `${Math.min(100, Math.round(v / goal * 100))}% de ${fmtN(goal)}` : 'Aún no llegan los de hoy'}${stepsAt ? ' · ' + new Date(stepsAt).toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit'}) : ''}</p></div>
+      <div style="display:flex;gap:4px;align-items:flex-end;height:46px">${wk.map(o => `<i style="display:block;width:8px;border-radius:4px;height:${Math.max(4, o.v / mx * 46)}px;background:${o.v >= goal ? 'var(--gym)' : 'rgba(255,255,255,.25)'}"></i>`).join('')}</div></div></div>`;
+}
+function stepsGoal() { H.stepGoal = parseInt($('#stG').value) || 8000; closeAll(); render(); }
+async function stepsRefresh() { await stepsPull(); closeAll(); render(); toast('👟 Pasos actualizados'); }
+function stepsHelp() {
+  const url = (CFG.workerUrl || '').replace(/\/$/, '') + '/pasos';
+  hsOpen(`<div class="sheet-head"><h3>👟 Pasos desde Salud</h3></div>
+    <p class="hint" style="margin-top:-6px">Un atajo del iPhone lee tus pasos en Salud y los manda acá solo.</p>
+    <ol class="para" style="padding-left:20px;line-height:1.5;font-size:15px">
+      <li>App <b>Atajos</b> → <b>Automatización</b> → <b>+</b> → <b>Hora del día</b>: 22:00, diariamente → <b>Ejecutar inmediatamente</b> → Nuevo atajo en blanco.</li>
+      <li>Acción <b>Buscar muestras de salud</b>: Tipo <i>Pasos</i>, Fecha de inicio <i>es hoy</i>, Agrupar por <i>Día</i>.</li>
+      <li>Acción <b>Calcular estadísticas</b>: <i>Suma</i> de Muestras de salud.</li>
+      <li>Acción <b>Obtener contenido de URL</b>: <span style="word-break:break-all">${esc(url)}</span> · Método <i>POST</i> · Cuerpo <i>JSON</i> con <b>key</b> (texto: tu STEPS_KEY) y <b>pasos</b> (número: Estadísticas).</li>
+      <li>Repite la automatización a las 13:00 para que también se actualice de día.</li></ol>
+    <p class="flabel">Meta diaria</p><input type="number" inputmode="numeric" id="stG" value="${H.stepGoal || 8000}">
+    <button class="btn primary" style="--c:var(--gym)" onclick="stepsGoal()">Guardar meta</button>
+    <button class="textbtn" onclick="stepsRefresh()">↻ Actualizar ahora</button>`, true);
 }
 function hSave() {
   if (!hReady || !UID || !H) return;
@@ -2215,6 +2258,7 @@ function hRenderAhora() {
     h += `<div class="hcard glass"><div class="hrow"><div><p class="label" style="margin:0 0 4px">Hoy</p><b style="font-size:24px">⚽ Fútbol</b></div>
       ${f ? `<span class="tag-now" style="--c:var(--fut)">${f.minutes} MIN ✓</span>` : `<button class="minibtn" onclick="actSheet('Fútbol')">Registrar</button>`}</div></div>`;
   }
+  h += stepsCard(today);
   if (workHours(N)) {
     const b = hLogsOn(today).find(l => l.t === 'activity' && l.commute);
     h += `<div class="hcard glass"><div class="hrow"><div><p class="label" style="margin:0 0 4px">Ida y vuelta al trabajo</p><b style="font-size:24px">🚲 ${kg(H.bikeKm * 2)} km</b></div>
@@ -2253,7 +2297,8 @@ function hRenderDia() {
   if (types.includes('futbol')) h += `<div class="item glass" style="--c:var(--fut);margin-top:8px;cursor:default"><span class="dot"></span><div><h4>⚽ Fútbol</h4><p>Partido semanal</p></div></div>`;
 
   h += `<p class="label">Registro</p>`;
-  if (!logs.length) h += `<p class="hint">${hSel > today ? 'Aún no llega este día.' : 'Nada registrado este día.'}</p>`;
+  if (stepsOn(hSel) != null) h += `<div class="item glass" style="--c:var(--gym);margin-bottom:8px;cursor:default"><span class="dot"></span><div><h4>👟 ${fmtN(stepsOn(hSel))} pasos</h4><p>Desde Salud del iPhone</p></div></div>`;
+  if (!logs.length && stepsOn(hSel) == null) h += `<p class="hint">${hSel > today ? 'Aún no llega este día.' : 'Nada registrado este día.'}</p>`;
   logs.forEach(l => { const x = logLine(l); h += `<div class="item glass" style="--c:${x.c};margin-bottom:8px" onclick="logSheet(${l.id})"><span class="dot"></span><div><h4>${x.i} ${esc(x.title)}</h4><p>${esc(x.sub)}</p></div></div>`; });
 
   h += `<button class="plan-btn s" style="margin-top:22px" onclick="splitSheet()">🗓 Mi rutina semanal</button>
@@ -2923,7 +2968,7 @@ document.addEventListener('visibilitychange', async () => {
 setInterval(render, 15000);
 
 /* Funciones usadas desde el HTML */
-Object.assign(window, {sesSum, posSheet, posSel, posDo, posUndo, libEx, libExSave, exQuick, exAlt, altSel, altDo, sePick, splitSheet, splitEdit, splitSave, seSync, priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
+Object.assign(window, {stepsHelp, stepsGoal, stepsRefresh, sesSum, posSheet, posSel, posDo, posUndo, libEx, libExSave, exQuick, exAlt, altSel, altDo, sePick, splitSheet, splitEdit, splitSave, seSync, priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
 </script>
 </body>
 </html>
