@@ -1446,6 +1446,52 @@ function syncSheet() {
 function showSheet(id) { closeAll(); $(id).classList.add('on'); $('#scrim').classList.add('on'); }
 function closeAll() { $$('.sheet').forEach(s => s.classList.remove('on')); $('#scrim').classList.remove('on'); $('#txt').blur(); }
 
+/* Arrastrar hacia abajo para cerrar cualquier hoja (como en iOS) */
+(() => {
+  let sh = null, y0 = 0, x0 = 0, dy = 0, t0 = 0, active = false, decided = false, vy = 0, ly = 0, lt = 0;
+  const scrolledInside = (el, root) => {
+    for (let n = el; n && n !== root; n = n.parentElement) {
+      if (n.scrollTop > 0 && n.scrollHeight > n.clientHeight) return true;
+    }
+    return root.scrollTop > 0;
+  };
+  document.addEventListener('touchstart', e => {
+    const s = e.target.closest('.sheet.on');
+    if (!s || e.touches.length > 1) { sh = null; return; }
+    const onHandle = !!e.target.closest('.grab, .sheet-head');
+    if (!onHandle && (e.target.closest('textarea, input[type=range], select') || scrolledInside(e.target, s))) { sh = null; return; }
+    sh = s; y0 = ly = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; t0 = lt = Date.now(); vy = 0; active = false; decided = false;
+  }, {passive: true});
+  document.addEventListener('touchmove', e => {
+    if (!sh) return;
+    const d = e.touches[0].clientY - y0, dx = e.touches[0].clientX - x0;
+    if (!decided) {
+      if (Math.abs(d) < 6 && Math.abs(dx) < 6) return;
+      decided = true;
+      active = d > 0 && Math.abs(d) > Math.abs(dx);
+      if (!active) { sh = null; return; }
+      sh.style.transition = 'none';
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    }
+    if (!active) return;
+    const tn = Date.now(), y = e.touches[0].clientY;
+    if (tn > lt) { vy = .7 * ((y - ly) / (tn - lt)) + .3 * vy; ly = y; lt = tn; }
+    dy = Math.max(0, d);
+    sh.style.transform = `translateY(${dy}px)`;
+    e.preventDefault();
+  }, {passive: false});
+  const end = () => {
+    if (!sh || !active) { sh = null; return; }
+    const s = sh, v = Date.now() - lt > 120 ? 0 : vy;
+    sh = null;
+    s.style.transition = '';
+    if (dy > 110 || (dy > 30 && v > 0.45)) { s.style.transform = ''; closeAll(); }
+    else s.style.transform = '';
+  };
+  document.addEventListener('touchend', end);
+  document.addEventListener('touchcancel', end);
+})();
+
 function openNew() {
   sh = {mode: 'new', kind: 'task', id: null, prio: 2, left: 30, mdur: 30, rmin: 60, rdays: [1, 2, 3, 4, 5]};
   $('#txt').value = ''; $('#urg').checked = false;
