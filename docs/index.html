@@ -2340,6 +2340,8 @@ function hRenderAhora() {
 }
 function hWeek() { const d = dayDate(isoDay(now())); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const out = []; for (let i = 0; i < 7; i++) { out.push(isoDay(d)); d.setDate(d.getDate() + 1); } return out; }
 
+let hDiaOpen = null;
+function hDiaToggle() { hDiaOpen = hDiaOpen === hSel ? null : hSel; hRenderDia(); }
 function hRenderDia() {
   const N = now(), today = isoDay(N), days = hWeek();
   if (!hSel || !days.includes(hSel)) hSel = today;
@@ -2355,8 +2357,12 @@ function hRenderDia() {
 
   h += `<p class="label">Plan</p>`;
   if (!types.length && !r) h += `<p class="hint">Descanso. Si te mueves, regístralo como actividad.</p>`;
-  if (r) h += `<div class="item glass" style="--c:var(--gym)" onclick="sesSum('${hSel}')"><span class="dot"></span><div><h4>🏋️ ${esc(r.name)}${workoutOn(hSel) ? ' ✓' : ''}${r.movedFrom ? ' · movida' : ''} ›</h4><p>${r.focus ? esc(r.focus) + ' · ' : ''}${workoutOn(hSel) ? `${workoutOn(hSel).minutes || 0} min · ` : ''}${r.exercises.length} ejercicios</p></div></div>` + exCards(hSel)
-    + (workoutOn(hSel) ? `<button class="textbtn" style="color:var(--mut)" onclick="logSheet(${workoutOn(hSel).id})">Borrar este entrenamiento</button>` : '');
+  if (r) {
+    const open = hDiaOpen === hSel;
+    h += `<div class="item glass" style="--c:var(--gym)" onclick="hDiaToggle()"><span class="dot"></span><div style="flex:1"><h4>🏋️ ${esc(r.name)}${workoutOn(hSel) ? ' ✓' : ''}${r.movedFrom ? ' · movida' : ''}</h4><p>${r.focus ? esc(r.focus) + ' · ' : ''}${workoutOn(hSel) ? `${workoutOn(hSel).minutes || 0} min · ` : ''}${r.exercises.length} ejercicios</p></div><span style="font-size:20px;opacity:.6;transition:transform .2s;transform:rotate(${open ? 90 : 0}deg)">›</span></div>`;
+    if (open) h += `<button class="wide" style="width:100%;margin-top:10px" onclick="sesSum('${hSel}')">📊 Resumen de la sesión</button>` + exCards(hSel)
+      + (workoutOn(hSel) ? `<button class="textbtn" style="color:var(--mut)" onclick="logSheet(${workoutOn(hSel).id})">Borrar este entrenamiento</button>` : '');
+  }
   else if (types.includes('gym')) h += `<div class="item glass" style="--c:var(--gym);cursor:default"><span class="dot"></span><div><h4>🏋️ Gimnasio</h4><p>${hSel === today ? 'Pide tu rutina en Ahora' : 'La rutina se arma ese día con tus ejercicios'}</p></div></div>`;
   if (types.includes('futbol')) h += `<div class="item glass" style="--c:var(--fut);margin-top:8px;cursor:default"><span class="dot"></span><div><h4>⚽ Fútbol</h4><p>Partido semanal</p></div></div>`;
 
@@ -3032,7 +3038,7 @@ document.addEventListener('visibilitychange', async () => {
 setInterval(render, 15000);
 
 /* Funciones usadas desde el HTML */
-Object.assign(window, {stepsMonth, stepsHelp, stepsGoal, stepsRefresh, sesSum, posSheet, posSel, posDo, posUndo, libEx, libExSave, exQuick, exAlt, altSel, altDo, sePick, splitSheet, splitEdit, splitSave, seSync, priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
+Object.assign(window, {hDiaToggle, stepsMonth, stepsHelp, stepsGoal, stepsRefresh, sesSum, posSheet, posSel, posDo, posUndo, libEx, libExSave, exQuick, exAlt, altSel, altDo, sePick, splitSheet, splitEdit, splitSave, seSync, priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
 </script>
 </body>
 </html>
