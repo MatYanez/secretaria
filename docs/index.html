@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0d0d10">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -160,6 +160,10 @@ body.salud .modebtn{background:linear-gradient(145deg,rgba(180,243,75,.5),rgba(4
 .ic-swap{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 3L4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4'/%3E%3C/svg%3E")}
 .ic-moon{color:#8b7cff}.ic-sun{color:#ffb547}.ic-steps,.ic-bike,.ic-dumbbell{color:var(--gym)}.ic-ball{color:var(--fut)}.ic-utensils{color:var(--lunch)}.ic-alert{color:#ff9f43}.ic-bulb{color:#ffd166}.ic-zap{color:var(--alta)}.ic-scale{color:var(--peso)}
 .btn.primary .ic,.plan-btn .ic,.donebtn.on .ic{color:inherit}
+/* Sin zoom: ni pellizco, ni doble toque, ni zoom al escribir */
+html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+button,a,.item,.excard,.hcard,.qitem,.libitem,.altitem{touch-action:manipulation}
+input,textarea,select{font-size:max(16px,1em)}
 /* Ejercicios con imagen */
 .thumb{width:56px;height:56px;border-radius:14px;background:#000;object-fit:cover;flex:none}
 .thumb.ph{display:grid;place-items:center;font-size:24px;background:rgba(255,255,255,.08)}
@@ -1484,6 +1488,10 @@ function syncSheet() {
 function showSheet(id) { closeAll(); $(id).classList.add('on'); $('#scrim').classList.add('on'); }
 function closeAll() { $$('.sheet').forEach(s => s.classList.remove('on')); $('#scrim').classList.remove('on'); $('#txt').blur(); }
 
+/* Bloquea el zoom con pellizco y doble toque (iOS ignora a veces user-scalable=no) */
+['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), {passive: false}));
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, {passive: false});
+
 /* Arrastrar hacia abajo para cerrar cualquier hoja (como en iOS) */
 (() => {
   let sh = null, y0 = 0, x0 = 0, dy = 0, t0 = 0, active = false, decided = false, vy = 0, ly = 0, lt = 0;
@@ -2784,7 +2792,7 @@ function splitEdit(sid) {
     <p class="flabel">Día</p><div class="dayseg" id="seD">${HDAYS.map(d => `<button data-w="${d}" onclick="sePick(${d})">${HDL[d]}</button>`).join('')}</div>
     <p class="flabel">Enfoque</p><input id="seF" value="${esc(x.focus)}">
     <p class="flabel">Ejercicios · nombre | series | reps</p>
-    <textarea id="seT" style="min-height:300px;font-size:14px;line-height:1.6;font-family:ui-monospace,Menlo,monospace">${esc(lines)}</textarea>
+    <textarea id="seT" style="min-height:300px;font-size:16px;line-height:1.6;font-family:ui-monospace,Menlo,monospace">${esc(lines)}</textarea>
     <p class="hint">Usa los nombres de <i class="ic ic-clipboard"></i> Mis ejercicios para que salga la imagen.</p>
     <button class="btn primary" style="--c:var(--gym)" onclick="splitSave(${sid})">Guardar</button>`, true);
   seSync();
@@ -2951,7 +2959,7 @@ function libExSave(name) {
 function libEdit() {
   hsOpen(`<div class="sheet-head"><h3><i class="ic ic-pencil"></i> Editar ejercicios</h3><button class="linkbtn" onclick="libSheet()">‹ Volver</button></div>
     <p class="hint" style="margin-top:-6px">Un ejercicio por línea. Grupos con <b>#</b> adelante. Imagen opcional después de <b>|</b>.<br>Ej: <i>Prensa de piernas | https://…png</i></p>
-    <textarea id="libT" style="min-height:420px;font-size:14px;line-height:1.5;font-family:ui-monospace,Menlo,monospace">${esc(libToText())}</textarea>
+    <textarea id="libT" style="min-height:420px;font-size:16px;line-height:1.5;font-family:ui-monospace,Menlo,monospace">${esc(libToText())}</textarea>
     <button class="btn primary" style="--c:var(--gym)" onclick="libSave()">Guardar</button>`, true);
 }
 function libSave() {
