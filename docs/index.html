@@ -2105,6 +2105,49 @@ function sleepCard(today) {
       <p class="hint" style="margin:4px 0 0">${v ? `${esc(v.a || '')} – ${esc(v.b || '')}${v.m < 6 * 60 ? ' · poco' : ''}` : 'Aún no llega la de anoche'}</p></div>
       <div style="display:flex;gap:4px;align-items:flex-end;height:46px">${wk.map(m => `<i style="display:block;width:8px;border-radius:4px;height:${Math.max(4, m / mx * 46)}px;background:${m >= goal ? '#8b7cff' : 'rgba(255,255,255,.25)'}"></i>`).join('')}</div></div></div>`;
 }
+const longDay = d => { const t = dayDate(d).toLocaleDateString('es-CL', {weekday: 'short', day: 'numeric', month: 'short'}).replace(/\./g, '').replace(',', ''); return t[0].toUpperCase() + t.slice(1); };
+const statBox = (v, l) => `<div class="hcard glass" style="margin:0;padding:12px;text-align:center"><b style="font-size:20px">${v}</b><p class="hint" style="margin:2px 0 0">${l}</p></div>`;
+function stepsDay(d) {
+  const v = stepsOn(d) || 0, goal = H.stepGoal || 8000;
+  const prev = []; const x = dayDate(d);
+  for (let k = 0; k < 30; k++) { x.setDate(x.getDate() - 1); const q = stepsOn(isoDay(x)); if (q != null) prev.push(q); }
+  const avg = prev.length ? prev.reduce((a, b) => a + b, 0) / prev.length : 0, diff = avg ? Math.round((v - avg) / avg * 100) : null;
+  const ws = weights(), kgB = ws.length ? ws[ws.length - 1].kg : 75;
+  const km = v * 0.74 / 1000, kcal = Math.round(v * kgB * 0.00055);
+  const acts = hLogsOn(d).filter(l => l.t === 'activity' || l.t === 'workout');
+  hsOpen(`<div class="sheet-head"><h3>👟 ${esc(longDay(d))}</h3><button class="linkbtn" onclick="stepsHelp(true)">‹ Volver</button></div>
+    <p style="font-size:44px;font-weight:800;margin:4px 0 0">${fmtN(v)} <span style="font-size:18px;color:var(--mut)">pasos</span></p>
+    <div class="bar" style="margin:10px 0 14px"><div style="width:${Math.min(100, v / goal * 100)}%"></div></div>
+    <p class="hint" style="margin:-6px 0 12px">${v >= goal ? '✓ Meta cumplida' : `Faltaron ${fmtN(goal - v)} para la meta de ${fmtN(goal)}`}${diff != null ? ` · ${diff >= 0 ? '+' : ''}${diff}% vs tu promedio` : ''}</p>
+    <div class="grid3">${statBox('~' + kg(km) + ' km', 'distancia')}${statBox('~' + kcal, 'kcal caminando')}${statBox(avg ? fmtN(avg) : '—', 'promedio 30 días')}</div>
+    ${acts.length ? `<p class="label">Ese día también</p>${acts.map(l => `<div class="libitem"><b>${l.t === 'workout' ? '🏋️ ' + esc(l.routine || 'Gimnasio') : (l.commute ? '🚲 ' : '🏃 ') + esc(l.type || 'Actividad')}</b><span class="lw">${l.minutes ? l.minutes + ' min' : ''}${l.km ? ' · ' + kg(l.km) + ' km' : ''}</span></div>`).join('')}` : ''}
+    ${sleepOn(d) ? `<button class="wide" style="width:100%;margin-top:14px" onclick="sleepDay('${d}')">😴 Ver el sueño de esa noche · ${fmtH(sleepOn(d).m)}</button>` : ''}`, true);
+}
+const STG = {p: ['Profundo', '#5b4cff'], l: ['Ligero', '#8b7cff'], r: ['REM', '#2ee6c5'], d: ['Despierto', '#ff9f43']};
+function sleepDay(d) {
+  const v = sleepOn(d); if (!v) return;
+  const st = v.st || {}, seg = String(v.seg || '').split(',').filter(Boolean).map(x => { const [a, b, k] = x.split('-'); return {a, b, k}; });
+  const toM = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  let t0 = seg.length ? toM(seg[0].a) : toM(v.a || '23:00'); const rel = t => { let m = toM(t) - t0; if (m < -60) m += 1440; return m; };
+  const span = Math.max(1, ...seg.map(o => rel(o.b)), rel(v.b || '07:00'));
+  const rowY = {d: 0, r: 1, l: 2, p: 3};
+  const chart = seg.length ? `<svg viewBox="0 0 300 92" style="width:100%;display:block;margin:4px 0 2px">
+      ${['d', 'r', 'l', 'p'].map((k, i) => `<text x="0" y="${i * 22 + 13}" fill="#8e8e93" font-size="8" font-weight="700">${STG[k][0].toUpperCase()}</text>`).join('')}
+      ${seg.map(o => { const x = 52 + rel(o.a) / span * 246, w = Math.max(1.5, (rel(o.b) - rel(o.a)) / span * 246); return `<rect x="${x.toFixed(1)}" y="${rowY[o.k] * 22 + 3}" width="${w.toFixed(1)}" height="15" rx="3" fill="${STG[o.k][1]}"/>`; }).join('')}
+    </svg><div class="hrow" style="font-size:12px;color:var(--mut);font-weight:700;padding-left:52px"><span>${esc(seg[0].a)}</span><span>${esc(seg[seg.length - 1].b)}</span></div>` : '';
+  const tot = (st.l || 0) + (st.p || 0) + (st.r || 0) || v.m;
+  const prev = []; const x = dayDate(d);
+  for (let k = 0; k < 30; k++) { x.setDate(x.getDate() - 1); const q = sleepOn(isoDay(x)); if (q) prev.push(q.m); }
+  const avg = prev.length ? prev.reduce((a, b) => a + b, 0) / prev.length : 0;
+  hsOpen(`<div class="sheet-head"><h3>😴 ${esc(longDay(d))}</h3><button class="linkbtn" onclick="sleepSheet()">‹ Volver</button></div>
+    <p style="font-size:44px;font-weight:800;margin:4px 0 0">${fmtH(v.m)}</p>
+    <p class="hint" style="margin:2px 0 12px">Te dormiste a las ${esc(v.a || '—')} y despertaste a las ${esc(v.b || '—')}${avg ? ` · ${v.m >= avg ? '+' : '−'}${fmtH(Math.abs(v.m - avg))} vs tu promedio` : ''}</p>
+    ${chart}
+    ${v.st ? `<div style="margin-top:12px">${['p', 'l', 'r', 'd'].filter(k => st[k]).map(k => `<div style="display:flex;align-items:center;gap:10px;margin:8px 0"><i style="width:12px;height:12px;border-radius:4px;background:${STG[k][1]};flex:none"></i><b style="flex:1;font-size:16px">${STG[k][0]}</b><span style="color:var(--mut);font-weight:700">${k === 'd' ? '' : Math.round(st[k] / tot * 100) + '% · '}</span><b>${fmtH(st[k])}</b></div>`).join('')}</div>`
+      : '<p class="hint">Las fases del sueño aparecen desde la próxima sincronización.</p>'}
+    ${st.p != null && tot ? `<div class="tip" style="margin-top:12px">💡 ${st.p / tot < .13 ? 'Poco sueño profundo: evita pantallas y comida pesada la hora antes de dormir.' : v.m < 420 ? 'Dormiste menos de 7 h: intenta acostarte 30 min antes hoy.' : 'Buena noche: tu cuerpo recuperó bien para entrenar o jugar.'}</div>` : ''}
+    ${stepsOn(d) != null ? `<button class="wide" style="width:100%;margin-top:14px" onclick="stepsDay('${d}')">👟 Pasos de ese día · ${fmtN(stepsOn(d))}</button>` : ''}`, true);
+}
 function sleepSheet() {
   const today = isoDay(now()), rows = [];
   const x = dayDate(today);
@@ -2116,9 +2159,9 @@ function sleepSheet() {
       <div class="hcard glass" style="margin:0;padding:12px;text-align:center"><b style="font-size:20px">${avg7 ? fmtH(avg7) : '—'}</b><p class="hint" style="margin:2px 0 0">promedio 7 días</p></div>
       <div class="hcard glass" style="margin:0;padding:12px;text-align:center"><b style="font-size:20px">${avg ? fmtH(avg) : '—'}</b><p class="hint" style="margin:2px 0 0">promedio 30 días</p></div>
       <div class="hcard glass" style="margin:0;padding:12px;text-align:center"><b style="font-size:20px">${withV.filter(o => o.v.m >= 420).length}</b><p class="hint" style="margin:2px 0 0">noches de 7 h+</p></div></div>
-    ${rows.map(o => `<div style="display:flex;align-items:center;gap:10px;margin:6px 0"><span style="width:64px;font-size:14px;color:var(--mut);font-weight:600">${esc(fmtDay(o.d))}</span>
+    ${rows.map(o => `<div onclick="${o.v ? `sleepDay('${o.d}')` : ''}" style="display:flex;align-items:center;gap:10px;margin:0;padding:6px 0;cursor:${o.v ? 'pointer' : 'default'}"><span style="width:64px;font-size:14px;color:var(--mut);font-weight:600">${esc(fmtDay(o.d))}</span>
       <div style="flex:1;height:10px;border-radius:5px;background:rgba(255,255,255,.07);overflow:hidden"><div style="height:100%;width:${o.v ? Math.min(100, o.v.m / 600 * 100) : 0}%;background:${o.v && o.v.m >= 420 ? '#8b7cff' : 'rgba(255,255,255,.35)'};border-radius:5px"></div></div>
-      <b style="width:70px;text-align:right;font-size:15px">${o.v ? fmtH(o.v.m) : '—'}</b></div>`).join('')}
+      <b style="width:70px;text-align:right;font-size:15px">${o.v ? fmtH(o.v.m) : '—'}</b><span style="width:10px;opacity:.4">${o.v ? '›' : ''}</span></div>`).join('')}
     <button class="textbtn" onclick="stepsRefresh()">↻ Actualizar ahora</button>`, true);
 }
 const stepsOn = day => STEPS[day];
@@ -2153,9 +2196,9 @@ function stepsHelp(keep) {
       <div class="hcard glass" style="margin:0;padding:12px;text-align:center"><b style="font-size:20px">${fmtN(tot)}</b><p class="hint" style="margin:2px 0 0">total</p></div>
       <div class="hcard glass" style="margin:0;padding:12px;text-align:center"><b style="font-size:20px">${fmtN(tot / withV.length)}</b><p class="hint" style="margin:2px 0 0">promedio</p></div>
       <div class="hcard glass" style="margin:0;padding:12px;text-align:center"><b style="font-size:20px">${withV.filter(o => o.v >= goal).length}</b><p class="hint" style="margin:2px 0 0">días en meta</p></div></div>
-    ${days.slice().reverse().map(o => `<div style="display:flex;align-items:center;gap:10px;margin:6px 0"><span style="width:64px;font-size:14px;color:var(--mut);font-weight:600">${esc(fmtDay(o.d))}</span>
+    ${days.slice().reverse().map(o => `<div onclick="${o.v != null ? `stepsDay('${o.d}')` : ''}" style="display:flex;align-items:center;gap:10px;margin:0;padding:6px 0;cursor:${o.v != null ? 'pointer' : 'default'}"><span style="width:64px;font-size:14px;color:var(--mut);font-weight:600">${esc(fmtDay(o.d))}</span>
       <div style="flex:1;height:10px;border-radius:5px;background:rgba(255,255,255,.07);overflow:hidden"><div style="height:100%;width:${o.v ? o.v / mx * 100 : 0}%;background:${o.v >= goal ? 'var(--gym)' : 'rgba(255,255,255,.35)'};border-radius:5px"></div></div>
-      <b style="width:58px;text-align:right;font-size:15px">${o.v != null ? fmtN(o.v) : '—'}</b></div>`).join('')}`
+      <b style="width:58px;text-align:right;font-size:15px">${o.v != null ? fmtN(o.v) : '—'}</b><span style="width:10px;opacity:.4">${o.v != null ? '›' : ''}</span></div>`).join('')}`
     : '<p class="hint">Sin pasos este mes. Importa con el atajo "Importar pasos".</p>'}
     <p class="flabel" style="margin-top:16px">Meta diaria</p><input type="number" inputmode="numeric" id="stG" value="${goal}">
     <button class="btn primary" style="--c:var(--gym)" onclick="stepsGoal()">Guardar meta</button>
@@ -3144,7 +3187,7 @@ document.addEventListener('visibilitychange', async () => {
 setInterval(render, 15000);
 
 /* Funciones usadas desde el HTML */
-Object.assign(window, {syncHealth, syncCfg, syncSave, sleepSheet, sesOpen, sesClose, stepsMonth, stepsHelp, stepsGoal, stepsRefresh, sesSum, posSheet, posSel, posDo, posUndo, libEx, libExSave, exQuick, exAlt, altSel, altDo, sePick, splitSheet, splitEdit, splitSave, seSync, priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
+Object.assign(window, {stepsDay, sleepDay, syncHealth, syncCfg, syncSave, sleepSheet, sesOpen, sesClose, stepsMonth, stepsHelp, stepsGoal, stepsRefresh, sesSum, posSheet, posSel, posDo, posUndo, libEx, libExSave, exQuick, exAlt, altSel, altDo, sePick, splitSheet, splitEdit, splitSave, seSync, priorizar, exOpen, libEdit, libReset, hMakeToday, bikeLog, bikeUndo, libSheet, libSave, setMode, hPick, startSession, cancelSession, exSheet, exSave, exUndo, finishSession, actSheet, actPick, actSave, weightSheet, weightSave, logSheet, logDel, hCfg, hcToggle, hcFutPick, hcSave, hMakePlan, hHistory, hWeekOpen, hWeekGen, posponer, openWeeks, openWeek, shareWeek, copyWeek, editRoutine, pickDay, toggleHero, listo, plus15, endFixed, takeLunch, armar, editTask, editMeet, openCfg, enablePush});
 </script>
 </body>
 </html>
