@@ -2162,8 +2162,8 @@ function stepsDay(d) {
   const acts = hLogsOn(d).filter(l => l.t === 'activity' || l.t === 'workout');
   hsOpen(`<div class="sheet-head"><h3><i class="ic ic-steps"></i> ${esc(longDay(d))}</h3><button class="linkbtn" onclick="stepsHelp(true)">Historial ›</button></div>
     <p style="font-size:44px;font-weight:800;margin:4px 0 0">${fmtN(v)} <span style="font-size:18px;color:var(--mut)">pasos</span></p>
-    <div class="bar" style="margin:10px 0 14px"><div style="width:${Math.min(100, v / goal * 100)}%"></div></div>
-    <p class="hint" style="margin:-6px 0 12px">${v >= goal ? '✓ Meta cumplida' : `Faltaron ${fmtN(goal - v)} para la meta de ${fmtN(goal)}`}${diff != null ? ` · ${diff >= 0 ? '+' : ''}${diff}% vs tu promedio` : ''}</p>
+    <div style="height:12px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden;margin:12px 0 14px"><div style="height:100%;width:${Math.min(100, v / goal * 100)}%;border-radius:6px;background:linear-gradient(90deg,#2ee6c5,#b4f34b)"></div></div>
+    <p class="hint" style="margin:-6px 0 12px">${v >= goal ? '✓ Meta cumplida' : `${d === isoDay(now()) ? 'Te faltan' : 'Faltaron'} ${fmtN(goal - v)} para la meta de ${fmtN(goal)}`}${diff != null ? ` · ${diff >= 0 ? '+' : ''}${diff}% vs tu promedio` : ''}</p>
     <div class="grid3">${statBox('~' + kg(km) + ' km', 'distancia')}${statBox('~' + kcal, 'kcal caminando')}${statBox(avg ? fmtN(avg) : '—', 'promedio 30 días')}</div>
     ${acts.length ? `<p class="label">Ese día también</p>${acts.map(l => `<div class="libitem"><b>${l.t === 'workout' ? '<i class="ic ic-dumbbell"></i> ' + esc(l.routine || 'Gimnasio') : (l.commute ? '<i class="ic ic-bike"></i> ' : '<i class="ic ic-activity"></i> ') + esc(l.type || 'Actividad')}</b><span class="lw">${l.minutes ? l.minutes + ' min' : ''}${l.km ? ' · ' + kg(l.km) + ' km' : ''}</span></div>`).join('')}` : ''}
     ${sleepOn(d) ? `<button class="wide" style="width:100%;margin-top:14px" onclick="sleepDay('${d}')"><i class="ic ic-moon"></i> Ver el sueño de esa noche · ${fmtH(sleepOn(d).m)}</button>` : ''}`, true);
