@@ -2123,29 +2123,69 @@ function stepsDay(d) {
     ${acts.length ? `<p class="label">Ese día también</p>${acts.map(l => `<div class="libitem"><b>${l.t === 'workout' ? '🏋️ ' + esc(l.routine || 'Gimnasio') : (l.commute ? '🚲 ' : '🏃 ') + esc(l.type || 'Actividad')}</b><span class="lw">${l.minutes ? l.minutes + ' min' : ''}${l.km ? ' · ' + kg(l.km) + ' km' : ''}</span></div>`).join('')}` : ''}
     ${sleepOn(d) ? `<button class="wide" style="width:100%;margin-top:14px" onclick="sleepDay('${d}')">😴 Ver el sueño de esa noche · ${fmtH(sleepOn(d).m)}</button>` : ''}`, true);
 }
-const STG = {p: ['Profundo', '#5b4cff'], l: ['Ligero', '#8b7cff'], r: ['REM', '#2ee6c5'], d: ['Despierto', '#ff9f43']};
+const STG = {d: ['Despierto', '#ff9f43'], r: ['REM', '#2ee6c5'], l: ['Ligero', '#8b7cff'], p: ['Profundo', '#4b3bff']};
+const IDEAL = {p: [13, 23], r: [20, 25], l: [50, 60]};
+function hypnogram(seg, v) {
+  const toM = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const t0 = toM(seg[0].a), rel = t => { let m = toM(t) - t0; if (m < -60) m += 1440; return m; };
+  const span = Math.max(1, rel(seg[seg.length - 1].b));
+  const W = 340, L = 6, R = 6, top = 8, rowH = 34, gap = 8, X = m => L + m / span * (W - L - R);
+  const rows = ['d', 'r', 'l', 'p'], Y = k => top + rows.indexOf(k) * (rowH + gap);
+  let g = '';
+  // guías horizontales
+  rows.forEach(k => { g += `<rect x="${L}" y="${Y(k)}" width="${W - L - R}" height="${rowH}" rx="8" fill="rgba(255,255,255,.035)"/>`; });
+  // líneas que unen las fases (escalera)
+  for (let n = 1; n < seg.length; n++) {
+    const x = X(rel(seg[n].a)), y1 = Y(seg[n - 1].k) + rowH / 2, y2 = Y(seg[n].k) + rowH / 2;
+    g += `<line x1="${x.toFixed(1)}" y1="${y1}" x2="${x.toFixed(1)}" y2="${y2}" stroke="rgba(255,255,255,.22)" stroke-width="1.2"/>`;
+  }
+  // bloques
+  seg.forEach(o => {
+    const x = X(rel(o.a)), w = Math.max(2.5, X(rel(o.b)) - x);
+    g += `<rect x="${x.toFixed(1)}" y="${Y(o.k) + 3}" width="${w.toFixed(1)}" height="${rowH - 6}" rx="${Math.min(6, w / 2).toFixed(1)}" fill="url(#g${o.k})"/>`;
+  });
+  // horas
+  const hours = []; let h0 = Math.ceil(t0 / 60) * 60;
+  for (let m = h0; m - t0 <= span; m += 60) hours.push(m);
+  const step = hours.length > 7 ? 2 : 1;
+  const base = top + rows.length * (rowH + gap);
+  hours.forEach((m, n) => { if (n % step) return; const x = X(m - t0); g += `<line x1="${x.toFixed(1)}" y1="${top}" x2="${x.toFixed(1)}" y2="${base - gap}" stroke="rgba(255,255,255,.06)"/><text x="${Math.min(W - 16, Math.max(16, x)).toFixed(1)}" y="${base + 10}" fill="#8e8e93" font-size="10" font-weight="700" text-anchor="middle">${String(Math.floor(m / 60) % 24).padStart(2, '0')}:00</text>`; });
+  const defs = Object.entries(STG).map(([k, [, c]]) => `<linearGradient id="g${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity=".7"/></linearGradient>`).join('');
+  const legend = rows.map(k => `<span style="display:inline-flex;align-items:center;gap:5px;margin-right:12px;font-size:13px;font-weight:700;color:var(--mut)"><i style="width:10px;height:10px;border-radius:3px;background:${STG[k][1]}"></i>${STG[k][0]}</span>`).join('');
+  return `<div class="hcard glass" style="padding:14px 12px 10px;margin:0 0 12px">
+    <div class="hrow" style="margin-bottom:8px"><b style="font-size:15px">🌙 ${esc(v.a || seg[0].a)}</b><b style="font-size:15px">☀️ ${esc(v.b || seg[seg.length - 1].b)}</b></div>
+    <svg viewBox="0 0 ${W} ${base + 16}" style="width:100%;display:block"><defs>${defs}</defs>${g}</svg>
+    <div style="margin-top:8px">${legend}</div></div>`;
+}
 function sleepDay(d) {
   const v = sleepOn(d); if (!v) return;
-  const st = v.st || {}, seg = String(v.seg || '').split(',').filter(Boolean).map(x => { const [a, b, k] = x.split('-'); return {a, b, k}; });
-  const toM = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
-  let t0 = seg.length ? toM(seg[0].a) : toM(v.a || '23:00'); const rel = t => { let m = toM(t) - t0; if (m < -60) m += 1440; return m; };
-  const span = Math.max(1, ...seg.map(o => rel(o.b)), rel(v.b || '07:00'));
-  const rowY = {d: 0, r: 1, l: 2, p: 3};
-  const chart = seg.length ? `<svg viewBox="0 0 300 92" style="width:100%;display:block;margin:4px 0 2px">
-      ${['d', 'r', 'l', 'p'].map((k, i) => `<text x="0" y="${i * 22 + 13}" fill="#8e8e93" font-size="8" font-weight="700">${STG[k][0].toUpperCase()}</text>`).join('')}
-      ${seg.map(o => { const x = 52 + rel(o.a) / span * 246, w = Math.max(1.5, (rel(o.b) - rel(o.a)) / span * 246); return `<rect x="${x.toFixed(1)}" y="${rowY[o.k] * 22 + 3}" width="${w.toFixed(1)}" height="15" rx="3" fill="${STG[o.k][1]}"/>`; }).join('')}
-    </svg><div class="hrow" style="font-size:12px;color:var(--mut);font-weight:700;padding-left:52px"><span>${esc(seg[0].a)}</span><span>${esc(seg[seg.length - 1].b)}</span></div>` : '';
+  const st = v.st || {}, seg = String(v.seg || '').split(',').filter(Boolean).map(x => { const [a, b, k] = x.split('-'); return {a, b, k}; }).filter(o => o.a && o.b && STG[o.k]);
   const tot = (st.l || 0) + (st.p || 0) + (st.r || 0) || v.m;
   const prev = []; const x = dayDate(d);
   for (let k = 0; k < 30; k++) { x.setDate(x.getDate() - 1); const q = sleepOn(isoDay(x)); if (q) prev.push(q.m); }
   const avg = prev.length ? prev.reduce((a, b) => a + b, 0) / prev.length : 0;
+  const pct = k => tot ? Math.round((st[k] || 0) / tot * 100) : 0;
+  const stack = v.st ? `<div style="display:flex;height:14px;border-radius:7px;overflow:hidden;margin:2px 0 14px">${['p', 'l', 'r'].map(k => `<i style="width:${pct(k)}%;background:${STG[k][1]}"></i>`).join('')}</div>` : '';
+  const cards = v.st ? `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">${['p', 'l', 'r'].map(k => {
+      const p = pct(k), [lo, hi] = IDEAL[k], ok = p >= lo && p <= hi, tag = ok ? 'Normal' : p < lo ? 'Bajo' : 'Alto';
+      return `<div class="hcard glass" style="margin:0;padding:12px 10px;border-top:3px solid ${STG[k][1]}">
+        <p class="hint" style="margin:0;font-weight:800;color:${STG[k][1]}">${STG[k][0].toUpperCase()}</p>
+        <b style="font-size:22px;display:block;margin-top:4px">${p}%</b>
+        <p style="margin:2px 0 0;font-weight:700;font-size:14px">${fmtH(st[k] || 0)}</p>
+        <p class="hint" style="margin:6px 0 0;font-size:12px">Ideal ${lo}–${hi}%</p>
+        <span class="tag-now" style="--c:${ok ? 'var(--gym)' : 'var(--alta)'};margin-top:6px;display:inline-block;font-size:11px">${tag}</span></div>`; }).join('')}</div>` : '';
+  const tip = v.st ? (pct('p') < 13 ? 'Poco sueño profundo, que es el que recupera los músculos. Evita pantallas y comida pesada la hora antes de dormir.'
+      : pct('r') < 20 ? 'Poco REM: suele mejorar durmiendo más horas seguidas y a una hora parecida cada noche.'
+      : v.m < 420 ? 'Las fases están bien, pero dormiste menos de 7 h. Intenta acostarte 30 min antes.'
+      : 'Buena noche: fases equilibradas y horas suficientes para entrenar o jugar.') : '';
   hsOpen(`<div class="sheet-head"><h3>😴 ${esc(longDay(d))}</h3><button class="linkbtn" onclick="sleepSheet()">‹ Volver</button></div>
-    <p style="font-size:44px;font-weight:800;margin:4px 0 0">${fmtH(v.m)}</p>
-    <p class="hint" style="margin:2px 0 12px">Te dormiste a las ${esc(v.a || '—')} y despertaste a las ${esc(v.b || '—')}${avg ? ` · ${v.m >= avg ? '+' : '−'}${fmtH(Math.abs(v.m - avg))} vs tu promedio` : ''}</p>
-    ${chart}
-    ${v.st ? `<div style="margin-top:12px">${['p', 'l', 'r', 'd'].filter(k => st[k]).map(k => `<div style="display:flex;align-items:center;gap:10px;margin:8px 0"><i style="width:12px;height:12px;border-radius:4px;background:${STG[k][1]};flex:none"></i><b style="flex:1;font-size:16px">${STG[k][0]}</b><span style="color:var(--mut);font-weight:700">${k === 'd' ? '' : Math.round(st[k] / tot * 100) + '% · '}</span><b>${fmtH(st[k])}</b></div>`).join('')}</div>`
-      : '<p class="hint">Las fases del sueño aparecen desde la próxima sincronización.</p>'}
-    ${st.p != null && tot ? `<div class="tip" style="margin-top:12px">💡 ${st.p / tot < .13 ? 'Poco sueño profundo: evita pantallas y comida pesada la hora antes de dormir.' : v.m < 420 ? 'Dormiste menos de 7 h: intenta acostarte 30 min antes hoy.' : 'Buena noche: tu cuerpo recuperó bien para entrenar o jugar.'}</div>` : ''}
+    <div class="hrow" style="align-items:flex-end;margin:0 0 12px"><div><p style="font-size:46px;font-weight:800;margin:0;line-height:1">${fmtH(v.m)}</p>
+      <p class="hint" style="margin:6px 0 0">dormido${st.d ? ` · ${fmtH(st.d)} despierto` : ''}</p></div>
+      ${avg ? `<span class="tag-now" style="--c:${v.m >= avg ? 'var(--gym)' : 'var(--alta)'}">${v.m >= avg ? '+' : '−'}${fmtH(Math.abs(v.m - avg))} vs promedio</span>` : ''}</div>
+    ${seg.length > 1 ? hypnogram(seg, v) : ''}
+    ${stack}${cards}
+    ${!v.st ? '<p class="hint">Las fases aparecen desde la próxima sincronización (↻).</p>' : ''}
+    ${tip ? `<div class="tip" style="margin-top:12px">💡 ${tip}</div>` : ''}
     ${stepsOn(d) != null ? `<button class="wide" style="width:100%;margin-top:14px" onclick="stepsDay('${d}')">👟 Pasos de ese día · ${fmtN(stepsOn(d))}</button>` : ''}`, true);
 }
 function sleepSheet() {
