@@ -509,14 +509,17 @@ input[type=time],input[type=date]{color-scheme:dark;-webkit-appearance:none;appe
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc, arrayUnion, collection, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, getFirestore, doc, getDoc, setDoc, arrayUnion, collection, getDocs } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { getMessaging, getToken, onMessage, isSupported } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js';
 
 /* =================== Firebase =================== */
 const CFG = self.SECRETARIA_CONFIG;
 const fbApp = initializeApp(CFG.firebase);
 const auth = getAuth(fbApp);
-const db = getFirestore(fbApp);
+let db;
+try { db = initializeFirestore(fbApp, {localCache: persistentLocalCache()}); } catch (e) { db = getFirestore(fbApp); }
+// Funciona sin señal: guarda la app en el celular
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('firebase-messaging-sw.js').catch(e => console.warn('sw', e));
 let UID = null;
 
 /* =================== utilidades =================== */
@@ -2081,7 +2084,9 @@ async function hPull() {
 }
 /* ---- pasos (llegan desde un atajo del iPhone vía el worker) ---- */
 let STEPS = {}, stepsAt = 0;
+function stepsLocal() { try { const r = JSON.parse(localStorage.getItem('secretaria_hs_' + UID) || '{}'); STEPS = r.p || STEPS; SLEEP = r.z || SLEEP; stepsAt = r.at || stepsAt; } catch (e) {} }
 async function stepsPull() {
+  stepsLocal();
   try {
     const s = await getDoc(doc(db, 'users', UID, 'salud', 'pasos'));
     if (s.exists()) {
@@ -2094,8 +2099,9 @@ async function stepsPull() {
       SLEEP = {};
       Object.entries(z.data().days || {}).forEach(([k, v]) => { SLEEP[`${k.slice(1, 5)}-${k.slice(5, 7)}-${k.slice(7, 9)}`] = v; });
     }
+    try { localStorage.setItem('secretaria_hs_' + UID, JSON.stringify({p: STEPS, z: SLEEP, at: stepsAt})); } catch (e) {}
     if (H) { hRenderAhora(); hRenderDia(); }
-  } catch (e) { console.warn('pasos', e); }
+  } catch (e) { console.warn('pasos', e); if (H) { hRenderAhora(); hRenderDia(); } }
 }
 let SLEEP = {};
 /* Abre el atajo "Sincronizar salud" (con el iPhone desbloqueado, porque estás usando la app) */
@@ -3244,7 +3250,7 @@ function showApp(on) {
 onAuthStateChanged(auth, async user => {
   if (!user) { UID = null; ready = false; resetState(); showApp(false); return; }
   UID = user.uid; ready = false;
-  resetState(); loadLocal(); loadChat(); hLoadLocal();
+  resetState(); loadLocal(); loadChat(); hLoadLocal(); stepsLocal();
   document.body.classList.toggle('salud', MODE === 'salud'); $('#modeBtn').innerHTML = MODE === 'salud' ? '<i class="ic ic-heart"></i>' : '<i class="ic ic-briefcase"></i>'; go(curTab);
   showApp(true); render();
   await pullRemote(); ready = true; await hPull(); render();
