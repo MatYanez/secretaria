@@ -1,6 +1,6 @@
 // Service worker de la app: avisos (Firebase Cloud Messaging) + funcionar sin señal.
 // No necesitas editar este archivo. Si cambias algo grande en la app, sube el número de VERSION.
-const VERSION = 'secretaria-v3';
+const VERSION = 'secretaria-v4';
 const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 const FB = ['firebase-app.js', 'firebase-auth.js', 'firebase-firestore.js', 'firebase-messaging.js']
   .map(f => 'https://www.gstatic.com/firebasejs/10.12.2/' + f);
